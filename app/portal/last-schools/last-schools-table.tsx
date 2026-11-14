@@ -8,7 +8,7 @@ import { InteractivePortalTable, type InteractiveTableColumn } from "@/component
 import { useActionToast } from "@/components/portal/toasts";
 import { Button } from "@/components/ui/button";
 import type { LastSchoolFormState, LastSchoolTableRow } from "@/lib/last-schools/types";
-import { formatDate } from "@/lib/utils";
+import { formatDateTime } from "@/lib/utils";
 import { reviewLastSchoolAction } from "./actions";
 
 const initialState: LastSchoolFormState = { success: false, message: "" };
@@ -42,7 +42,7 @@ const columns: InteractiveTableColumn<LastSchoolTableRow>[] = [
   { header: "Admissions", sortValue: (school) => school.applicationCount, cell: (school) => <Link href={`/portal/last-schools/${school.id}/students`}
     className="inline-flex items-center gap-1 font-medium text-primary underline-offset-4 hover:underline"
     aria-label={`View ${school.applicationCount} linked admissions for ${school.schoolName || "school"}`}>{school.applicationCount}<span className="text-xs">View students</span></Link> },
-  { header: "Added", sortValue: (school) => school.createdAt, cell: (school) => formatDate(new Date(school.createdAt)) },
+  { header: "Added", sortValue: (school) => school.createdAt, cell: (school) => formatDateTime(school.createdAt) },
   { header: "Actions", cell: (school) => <div className="flex flex-wrap items-center gap-3">
     <Link href={`/portal/last-schools/${school.id}/edit`} className="inline-flex items-center gap-2 font-medium text-primary hover:underline" aria-label={`Edit ${school.schoolName || "school"}`}><Pencil className="size-4" aria-hidden="true" />Edit</Link>
     {school.verificationStatus === "pending" && <SchoolReviewActions key={`${school.id}:${school.verificationStatus}`} school={school} />}

@@ -56,7 +56,7 @@ export async function requestTeacherPasswordSetup(email: string): Promise<void> 
       if (locked.length !== 1) return null;
       const employee = await tx.employee.findUnique({ where: { id: employeeId }, select: employeeSelect });
       if (!employee || employee.role !== EmployeeRole.teacher || employee.status === EmployeeStatus.Resigned ||
-        employee.teacher || normalizeEmail(employee.emailAddress) !== email) return null;
+        employee.teacher?.userId != null || normalizeEmail(employee.emailAddress) !== email) return null;
       // Refuse ambiguous employee records, including records with another role.
       const current = await tx.employee.findMany({ where, select: { id: true }, take: 2 });
       if (current.length !== 1 || current[0].id !== employeeId ||

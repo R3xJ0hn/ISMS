@@ -23,7 +23,7 @@ export type TableGrouping<T> = {
 export function InteractivePortalTable<T>({
   rows, columns, rowKey, searchValue, searchLabel = "Search table", searchPlaceholder = "Search...",
   initialSort, className, cellClassName, rowLabel = "records", emptyTitle = "No records found", toolbarControls,
-  toolbarLayout = "wrap", resetKey, grouping,
+  toolbarLayout = "wrap", resetKey, grouping, sortSelectClassName,
 }: {
   rows: T[];
   columns: InteractiveTableColumn<T>[];
@@ -40,6 +40,7 @@ export function InteractivePortalTable<T>({
   toolbarLayout?: "wrap" | "single-row";
   resetKey?: string;
   grouping?: TableGrouping<T>;
+  sortSelectClassName?: string;
 }) {
   const inputId = useId();
   const pageSizeId = useId();
@@ -107,8 +108,8 @@ export function InteractivePortalTable<T>({
 
   return (
     <>
-      <div className={toolbarLayout === "single-row" ? "flex min-w-0 flex-col gap-3 border-b border-border p-4 md:flex-row md:items-start" : "flex flex-wrap items-center justify-between gap-3 border-b border-border p-4"}>
-        <div className={toolbarLayout === "single-row" ? "relative w-full min-w-0 md:w-56 md:shrink-0" : toolbarControls ? "relative w-full min-w-0 sm:w-auto sm:min-w-56 sm:max-w-md sm:flex-1" : "relative w-full sm:max-w-sm"}>
+      <div className={toolbarLayout === "single-row" ? "grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-3 border-b border-border p-4 @4xl:flex" : "flex flex-wrap items-center justify-between gap-3 border-b border-border p-4"}>
+        <div className={toolbarLayout === "single-row" ? `relative w-full min-w-0 @4xl:w-56 @4xl:shrink-0 ${sortSelectClassName ? "" : "col-span-2"}` : toolbarControls ? "relative w-full min-w-0 sm:w-auto sm:min-w-56 sm:max-w-md sm:flex-1" : "relative w-full sm:max-w-sm"}>
           <label htmlFor={inputId} className="sr-only">{searchLabel}</label>
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
           <Input
@@ -118,6 +119,17 @@ export function InteractivePortalTable<T>({
           {query && <Button type="button" variant="ghost" size="icon-sm" className="absolute right-1 top-1/2 -translate-y-1/2" aria-label="Clear search" onClick={() => { setQuery(""); changePage(0); }}><X className="size-4" /></Button>}
         </div>
         {toolbarControls ?? <p className="text-xs text-muted-foreground">Click a column heading to sort.</p>}
+        {sortSelectClassName && <div data-table-sort className={sortSelectClassName}>
+          <label htmlFor={`${inputId}-sort`} className="sr-only">Sort {rowLabel}</label>
+          <select id={`${inputId}-sort`} value={sort ? JSON.stringify(sort) : ""}
+            className="h-9 w-full rounded-md border border-input bg-background px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            onChange={(event) => { setSort(JSON.parse(event.target.value) as TableSort); changePage(0); }}>
+            {!sort && <option value="" disabled>Sort by...</option>}
+            {columns.filter((column) => column.sortValue).flatMap((column) => (["asc", "desc"] as const).map((direction) => (
+              <option key={`${column.header}-${direction}`} value={JSON.stringify({ column: column.header, direction })}>{column.header} {direction === "asc" ? "↑" : "↓"}</option>
+            )))}
+          </select>
+        </div>}
       </div>
       <PortalTable
         rows={pagination.rows} columns={sortableColumns} rowKey={rowKey} className={className} cellClassName={cellClassName}

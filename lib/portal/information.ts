@@ -169,7 +169,7 @@ export async function getMyInformation(): Promise<MyInformation> {
       where: { userId, user: { role: "teacher", emailVerified: true } },
       select: { employee: { select: employeeSelection }, user: { select: { userImage: true } } },
     });
-    return { ...information, profile: teacher ? teacherInformation(teacher.employee, teacher.user.userImage) : null };
+    return { ...information, profile: teacher ? teacherInformation(teacher.employee, teacher.user?.userImage ?? null) : null };
   }
 
   const email = normalizeEmail(session.email);

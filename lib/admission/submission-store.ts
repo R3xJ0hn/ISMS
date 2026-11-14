@@ -3,6 +3,8 @@ import { isAcademicLevelAllowedForProgram } from "@/lib/academic-levels";
 import { EXISTING_STUDENT } from "./constants";
 import { addressDataFromProfile, guardianDataFromProfile, studentDataFromProfile, studentProfileFromSubmission } from "./student-fields";
 import { resolveLastSchool, runLastSchoolTransaction } from "./last-school-store";
+import { Prisma } from "@/lib/generated/prisma/client";
+import { AdmissionAlreadyExistsError, admissionIdentityWhere, normalizeAdmissionIdentity } from "./identity";
 import {
   ApplicantType,
   ApplicationStatus,
@@ -51,6 +53,17 @@ export async function saveAdmissionSubmission({
   const profile = studentProfileFromSubmission(form);
 
   await runLastSchoolTransaction(async (tx) => {
+    if (form.applicant_type !== EXISTING_STUDENT) {
+      const identity = normalizeAdmissionIdentity({ firstName: profile.firstName, lastName: profile.lastName, birthDate: profile.birthDate });
+      const where = identity && admissionIdentityWhere(identity);
+      if (!identity || !where) throw new Error("Enter a valid student name and birth date.");
+      const identityKey = JSON.stringify([identity.firstName.toLowerCase(), identity.lastName.toLowerCase(), identity.birthDate]);
+      // Serialize new applications for the same identity before creating any profile data.
+      await tx.$queryRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${identityKey}, 0))`);
+      const existing = await tx.student.findFirst({ where, select: { id: true } });
+      if (existing) throw new AdmissionAlreadyExistsError();
+    }
+
     const offering = await tx.branchProgram.findUnique({
       where: {
         branchId_programId: {

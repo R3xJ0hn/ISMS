@@ -3,6 +3,7 @@ import type { Prisma } from "@/lib/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { literalInsensitiveEquality, normalizeEmail } from "@/lib/utils";
 import { redirect } from "next/navigation";
+import { studentClassTeacherWhere } from "@/lib/teachers/records";
 
 const studentIdentitySelection = {
   id: true, firstName: true, middleName: true, lastName: true, suffix: true, studentNumber: true,
@@ -31,6 +32,6 @@ export async function getCurrentStudent() {
 export function studentClassMembershipWhere(studentId: bigint) {
   return {
     students: { some: { studentId } },
-    teacher: { user: { role: "teacher" as const, emailVerified: true } },
+    teacher: studentClassTeacherWhere,
   };
 }

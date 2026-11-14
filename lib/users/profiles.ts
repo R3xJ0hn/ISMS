@@ -101,6 +101,7 @@ export async function getUserForProfile(tx: ProfileClient, reference: ProfileRef
     const employee = await tx.employee.findUnique({ where: { id: reference.id }, select: employeeSelect });
     if (!employee) return null;
     if (employee.teacher) {
+      if (employee.teacher.userId === null) return null;
       const linked = await tx.user.findUnique({ where: { id: employee.teacher.userId }, select: identitySelect });
       if (!linked || linked.role !== "teacher") throw new ProfileIdentityError();
       return linked;

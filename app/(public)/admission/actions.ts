@@ -8,8 +8,17 @@ import {
   getAdmissionBranches as getAdmissionBranchesFromServer,
   getAdmissionProgramOptions as getAdmissionProgramOptionsFromServer,
 } from "@/lib/admission/catalog";
-import type { VerifyCurrentStudentInput } from "@/lib/types/admission";
+import type { AdmissionIdentityInput, AdmissionRecoveryInput, VerifyCurrentStudentInput } from "@/lib/types/admission";
 import { getAdmissionLastSchools as getAdmissionLastSchoolsFromServer } from "@/lib/admission/last-school-catalog";
+import { checkAdmissionIdentity as checkAdmissionIdentityFromServer, recoverAdmissionRecord as recoverAdmissionRecordFromServer } from "@/lib/admission/recovery";
+
+export async function checkAdmissionIdentity(input: AdmissionIdentityInput) {
+  return checkAdmissionIdentityFromServer(input);
+}
+
+export async function recoverAdmissionRecord(input: AdmissionRecoveryInput) {
+  return recoverAdmissionRecordFromServer(input);
+}
 
 export async function getAdmissionBranches() {
   return getAdmissionBranchesFromServer();

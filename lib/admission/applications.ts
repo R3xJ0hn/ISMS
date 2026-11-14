@@ -21,6 +21,7 @@ import { formatAcademicLevel, getAcademicLevelOption, isAcademicLevelAllowedForP
 import { prisma } from "@/lib/prisma";
 import { addressSelect } from "./records";
 import { LastSchoolSelectionError } from "./last-school-store";
+import { AdmissionAlreadyExistsError } from "./identity";
 import { capitalizeInputText, formatStudentName, normalizeEmail, normalizeName, normalizeText, sanitizeInputText, enumIncludes } from "@/lib/utils";
 
 const MISSING_FIELDS_MESSAGE =
@@ -678,6 +679,9 @@ export async function submitAdmissionApplication(
         "Your admission form has been submitted to the registrar for review.",
     };
   } catch (error) {
+    if (error instanceof AdmissionAlreadyExistsError) {
+      return { submitted: false, existingRecord: true, message: error.message };
+    }
     console.error("Failed to store admission submission:", error);
 
     return {

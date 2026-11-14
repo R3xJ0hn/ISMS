@@ -204,8 +204,13 @@ export function formatAddress(address: Address | null) {
 }
 
 
-const dateTimeFormatter = new Intl.DateTimeFormat("en-PH", {
-  dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Manila",
+const dateTimeFormatter = new Intl.DateTimeFormat("en-US", {
+  month: "short", day: "numeric", year: "numeric",
+  hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Manila",
+});
+
+const dateFormatter = new Intl.DateTimeFormat("en-US", {
+  month: "short", day: "numeric", year: "numeric", timeZone: "UTC",
 });
 
 const schoolYearFormatter = new Intl.DateTimeFormat("en", {
@@ -242,16 +247,26 @@ export function formatDateInput(date: Date) {
   return date.toISOString().slice(0, 10);
 }
 
-export function formatDate(date: Date | null) {
-  return date
-    ? new Intl.DateTimeFormat("en", {
-        month: "short", day: "numeric", year: "numeric",
-      }).format(date)
-    : "Not recorded";
+type DisplayDate = Date | string | number | null | undefined;
+
+function parseDisplayDate(value: DisplayDate) {
+  if (value === null || value === undefined || value === "") return null;
+  const date = typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)
+    ? parseDateInput(value)
+    : value instanceof Date ? value : new Date(value);
+  return date && Number.isFinite(date.getTime()) ? date : null;
 }
 
-export function formatDateTime(value: Date) {
-  return dateTimeFormatter.format(value);
+/** Calendar dates (birth, employment, graduation) retain their saved UTC day. */
+export function formatDate(value: DisplayDate) {
+  const date = parseDisplayDate(value);
+  return date ? dateFormatter.format(date) : "Not provided";
+}
+
+/** Portal and email timestamps: Nov 9, 2026, 3:25 PM in Philippine time. */
+export function formatDateTime(value: DisplayDate) {
+  const date = parseDisplayDate(value);
+  return date ? dateTimeFormatter.format(date) : "Not provided";
 }
 
 export function parseDateRange(value: string) {

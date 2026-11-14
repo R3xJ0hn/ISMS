@@ -2,17 +2,9 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { BookOpen, BriefcaseBusiness, ContactRound, GraduationCap, UserRound, Users } from "lucide-react";
 import { formatAcademicLevel } from "@/lib/academic-levels";
-import { formatProgramType, formatRoleLabel, getInitials } from "@/lib/utils";
+import { formatDate, formatProgramType, formatRoleLabel, getInitials } from "@/lib/utils";
 import { getMyInformation } from "@/lib/portal/information";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-
-function displayDate(value: string | null | undefined) {
-  if (!value) return null;
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? null : new Intl.DateTimeFormat("en", {
-    month: "long", day: "numeric", year: "numeric", timeZone: "UTC",
-  }).format(date);
-}
 
 function InformationSection({ title, icon, fields }: {
   title: string;
@@ -53,7 +45,7 @@ export default async function MyInformationPage() {
           </section>
           <div className="grid min-w-0 gap-5 lg:grid-cols-2">
             <InformationSection title="Personal information" icon={<UserRound aria-hidden="true" className="size-5" />} fields={[
-              ["Full name", profile.name], ["Date of birth", displayDate(profile.personal.birthDate)],
+              ["Full name", profile.name], ["Date of birth", formatDate(profile.personal.birthDate)],
               ["Place of birth", profile.personal.birthplace], ["Gender", profile.personal.gender],
               ["Civil status", profile.personal.civilStatus], ["Nationality / Citizenship", profile.personal.nationality],
               ...(profile.kind === "student" ? [["Religion", profile.personal.religion] as [string, string | null]] : []),
@@ -66,7 +58,7 @@ export default async function MyInformationPage() {
             {profile.kind === "teacher" ? (
               <InformationSection title="Employment information" icon={<BriefcaseBusiness aria-hidden="true" className="size-5" />} fields={[
                 ["Employee ID", profile.employment.employeeId], ["Role", formatRoleLabel(profile.employment.role)],
-                ["Employment status", profile.employment.status], ["Date started", displayDate(profile.employment.dateStarted)],
+                ["Employment status", profile.employment.status], ["Date started", formatDate(profile.employment.dateStarted)],
               ]} />
             ) : (
               <>
@@ -83,7 +75,7 @@ export default async function MyInformationPage() {
                 <InformationSection title="Previous school" icon={<BookOpen aria-hidden="true" className="size-5" />} fields={[
                   ["School name", profile.admission?.lastSchool?.name], ["School type", profile.admission?.lastSchool?.type],
                   ["School year", profile.admission?.lastSchool?.schoolYear], ["Attained level", profile.admission?.lastSchool?.attainedLevel],
-                  ["Graduation date", displayDate(profile.admission?.lastSchool?.graduationDate)],
+                  ["Graduation date", formatDate(profile.admission?.lastSchool?.graduationDate)],
                 ]} />
               </>
             )}

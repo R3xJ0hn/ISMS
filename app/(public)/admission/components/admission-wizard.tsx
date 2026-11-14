@@ -20,13 +20,23 @@ import CurrentStudentStep, {
 } from "./current-student-step";
 import ProgramStep from "./program-step";
 import ReviewStep from "./review-step";
-import { submitAdmissionApplication } from "../actions";
+import ExistingAdmissionStep from "./existing-admission-step";
+import { checkAdmissionIdentity, submitAdmissionApplication } from "../actions";
 
 import AdmissionConfirmationView from "./admission-confirmation";
 import {
-  EXISTING_STUDENT, createWizardState, currentStudentInputsComplete,
-  firstIncompleteStepIndex, getVisibleSteps, stepIsComplete, wizardReducer,
-  type AdmissionConfirmation, type AdmissionFormValues, type FieldName,
+  EXISTING_STUDENT,
+  createWizardState,
+  currentStudentInputsComplete,
+  firstIncompleteStepIndex,
+  getVisibleSteps,
+  stepIsComplete,
+  wizardReducer,
+  admissionIdentityKey,
+  changesAdmissionIdentity,
+  type AdmissionConfirmation,
+  type AdmissionFormValues,
+  type FieldName,
 } from "./wizard-state";
 
 export { initialFormValues } from "./wizard-state";
@@ -47,12 +57,18 @@ function StepHeader({
   const Icon = step.icon;
 
   return (
-    <div ref={headerRef} className="scroll-mt-24 rounded-t-lg border-b border-gray-200 px-4 py-4 sm:px-7 sm:py-5">
+    <div
+      ref={headerRef}
+      className="scroll-mt-24 rounded-t-lg border-b border-gray-200 px-4 py-4 sm:px-7 sm:py-5"
+    >
       <p className="text-xs font-bold uppercase tracking-widest text-secondary">
         Step {currentIndex + 1} of {totalSteps} / {step.eyebrow}
       </p>
       <div className="mt-2 flex items-center gap-2.5 sm:gap-3">
-        <Icon className="size-6 shrink-0 text-primary sm:size-7" aria-hidden="true" />
+        <Icon
+          className="size-6 shrink-0 text-primary sm:size-7"
+          aria-hidden="true"
+        />
         <h2
           id="admission-step-heading"
           ref={headingRef}
@@ -66,66 +82,93 @@ function StepHeader({
   );
 }
 
-async function submitAdmission(
-  form: AdmissionFormValues,
-  consent: boolean
-) {
+async function submitAdmission(form: AdmissionFormValues, consent: boolean) {
   const data = await submitAdmissionApplication(form, consent);
+  if ("existingRecord" in data && data.existingRecord) {
+    return { existingRecord: true as const };
+  }
 
-  if (
-    !data.submitted ||
-    !data.submissionId ||
-    !data.submittedAt
-  ) {
+  if (!data.submitted || !data.submissionId || !data.submittedAt) {
     throw new Error(
       data.message ??
-        "We could not submit your admission form right now. Please try again."
+        "We could not submit your admission form right now. Please try again.",
     );
   }
 
   return {
+    existingRecord: false as const,
     message:
       data.message ??
       "Your admission form has been submitted to the registrar for review.",
     submissionId: data.submissionId,
     submittedAt: data.submittedAt,
-  } satisfies AdmissionConfirmation;
+  } satisfies AdmissionConfirmation & { existingRecord: false };
 }
 
 export default function AdmissionWizard() {
-  const [state, dispatch] = React.useReducer(wizardReducer, undefined, createWizardState);
-  const { currentIndex, form, consent, verifyingCurrentStudent, submissionStatus,
-    submissionError, confirmation, existingStudentNotice } = state;
-  const currentStudentStepRef =
-    React.useRef<CurrentStudentStepHandle | null>(null);
+  const [state, dispatch] = React.useReducer(
+    wizardReducer,
+    undefined,
+    createWizardState,
+  );
+  const {
+    currentIndex,
+    form,
+    consent,
+    verifyingCurrentStudent,
+    submissionStatus,
+    submissionError,
+    confirmation,
+    existingStudentNotice,
+    admissionIdentityCheck,
+    recoveringAdmission,
+  } = state;
+  const currentStudentStepRef = React.useRef<CurrentStudentStepHandle | null>(
+    null,
+  );
   const stepHeadingRef = React.useRef<HTMLHeadingElement | null>(null);
   const stepHeaderRef = React.useRef<HTMLDivElement | null>(null);
+  const identitySequence = React.useRef(0);
+  const pendingIdentityRequest = React.useRef<{
+    id: number;
+    key: string;
+  } | null>(null);
 
   const existingStudentFlow = form.applicant_type === EXISTING_STUDENT;
   const visibleSteps = React.useMemo(
     () => getVisibleSteps(form.applicant_type),
-    [form.applicant_type]
+    [form.applicant_type],
   );
   const safeCurrentIndex = Math.min(currentIndex, visibleSteps.length - 1);
   const currentStep = visibleSteps[safeCurrentIndex];
+  const studentStepIndex = visibleSteps.findIndex(
+    (step) => step.id === "student",
+  );
+  const identityKey = admissionIdentityKey(form);
+  const checkingAdmission = admissionIdentityCheck?.status === "checking";
+  const showingAdmissionRecovery =
+    !existingStudentFlow &&
+    currentStep.id === "student" &&
+    admissionIdentityCheck?.key === identityKey &&
+    admissionIdentityCheck.status === "matched";
   const isFirstStep = safeCurrentIndex === 0;
   const isLastStep = safeCurrentIndex === visibleSteps.length - 1;
   const currentStepComplete = stepIsComplete(currentStep.id, form, consent);
   const showingExistingStudentNotice =
     existingStudentFlow && Boolean(existingStudentNotice);
   const currentStepReadyToContinue =
-    showingExistingStudentNotice
+    showingExistingStudentNotice || showingAdmissionRecovery
       ? false
       : currentStep.id === "currentStudent"
-      ? currentStudentInputsComplete(form)
-      : currentStepComplete;
+        ? currentStudentInputsComplete(form)
+        : currentStepComplete;
   const incompleteStepIndex = firstIncompleteStepIndex(
     form,
     consent,
-    visibleSteps
+    visibleSteps,
   );
   const formComplete = incompleteStepIndex === -1;
-  const viewKey = `${currentStep.id}:${confirmation ? "submitted" : showingExistingStudentNotice ? "verified" : "editing"}`;
+  const viewKey = `${currentStep.id}:${confirmation ? "submitted" : showingExistingStudentNotice ? "verified" : showingAdmissionRecovery ? "existing-admission" : "editing"}`;
   const previousViewRef = React.useRef(viewKey);
 
   React.useEffect(() => {
@@ -135,13 +178,17 @@ export default function AdmissionWizard() {
     const frame = window.requestAnimationFrame(() => {
       const heading = stepHeadingRef.current;
       heading?.focus({ preventScroll: true });
-      stepHeaderRef.current?.scrollIntoView({ block: "start", behavior: "instant" });
+      stepHeaderRef.current?.scrollIntoView({
+        block: "start",
+        behavior: "instant",
+      });
     });
 
     return () => window.cancelAnimationFrame(frame);
   }, [viewKey]);
 
   function canNavigateToStep(index: number) {
+    if (showingAdmissionRecovery && index > studentStepIndex) return false;
     if (index === safeCurrentIndex) {
       return true;
     }
@@ -165,8 +212,8 @@ export default function AdmissionWizard() {
             aria-current={active ? "step" : undefined}
             onClick={(event) => {
               if (canNavigate) {
-                dispatch({ type: "navigated", index });
                 event.currentTarget.closest("details")?.removeAttribute("open");
+                void navigateToStep(index);
                 if (index === safeCurrentIndex) {
                   stepHeadingRef.current?.focus({ preventScroll: true });
                 }
@@ -175,6 +222,8 @@ export default function AdmissionWizard() {
             disabled={
               !canNavigate ||
               verifyingCurrentStudent ||
+              checkingAdmission ||
+              recoveringAdmission ||
               submissionStatus === "submitting" ||
               Boolean(confirmation) ||
               showingExistingStudentNotice
@@ -186,7 +235,7 @@ export default function AdmissionWizard() {
                 ? "bg-primary text-white"
                 : canNavigate
                   ? "text-gray-700 hover:bg-gray-100"
-                  : "cursor-not-allowed text-gray-400 opacity-70"
+                  : "cursor-not-allowed text-gray-400 opacity-70",
             )}
           >
             <span
@@ -196,7 +245,7 @@ export default function AdmissionWizard() {
                   ? "border-white/35 bg-white/15"
                   : complete
                     ? "border-primary bg-primary text-white"
-                    : "border-gray-200 bg-white text-gray-500"
+                    : "border-gray-200 bg-white text-gray-500",
               )}
             >
               {complete && !active ? (
@@ -213,7 +262,7 @@ export default function AdmissionWizard() {
                 <span
                   className={cn(
                     "block text-xs",
-                    active ? "text-white/80" : "text-gray-500"
+                    active ? "text-white/80" : "text-gray-500",
                   )}
                 >
                   {step.eyebrow}
@@ -227,15 +276,107 @@ export default function AdmissionWizard() {
   }
 
   function updateField(field: FieldName, value: string) {
+    if (changesAdmissionIdentity(field)) {
+      identitySequence.current++;
+      pendingIdentityRequest.current = null;
+    }
     dispatch({ type: "fieldChanged", field, value });
   }
 
-  function handleCurrentStudentVerified(verification: CurrentStudentVerification) {
+  function handleCurrentStudentVerified(
+    verification: CurrentStudentVerification,
+  ) {
     dispatch({ type: "verified", verification });
   }
 
   function resetWizard() {
+    identitySequence.current++;
+    pendingIdentityRequest.current = null;
     dispatch({ type: "reset" });
+  }
+
+  function editAdmissionIdentity() {
+    identitySequence.current++;
+    pendingIdentityRequest.current = null;
+    dispatch({ type: "admissionIdentityReset" });
+  }
+
+  async function ensureNewIdentityIsClear() {
+    if (existingStudentFlow) return true;
+    const key = admissionIdentityKey(form);
+    if (
+      admissionIdentityCheck?.key === key &&
+      admissionIdentityCheck.status === "clear"
+    )
+      return true;
+    if (
+      admissionIdentityCheck?.key === key &&
+      admissionIdentityCheck.status === "matched"
+    ) {
+      dispatch({ type: "navigated", index: studentStepIndex });
+      return false;
+    }
+    if (pendingIdentityRequest.current) return false;
+    const requestId = ++identitySequence.current;
+    pendingIdentityRequest.current = { id: requestId, key };
+    dispatch({ type: "admissionIdentityStarted", key, requestId });
+    try {
+      const response = await checkAdmissionIdentity({
+        firstName: form.student_first_name,
+        lastName: form.student_last_name,
+        birthDate: form.student_birth_date,
+      });
+      if (identitySequence.current !== requestId) return false;
+      if (!response.success || typeof response.exists !== "boolean") {
+        dispatch({
+          type: "admissionIdentityFailed",
+          key,
+          requestId,
+          message:
+            response.message ||
+            "We could not check your admission record right now. Please try again.",
+        });
+        return false;
+      }
+      dispatch({
+        type: "admissionIdentityChecked",
+        key,
+        requestId,
+        exists: response.exists,
+        studentIndex: studentStepIndex,
+      });
+      return !response.exists;
+    } catch {
+      if (identitySequence.current === requestId)
+        dispatch({
+          type: "admissionIdentityFailed",
+          key,
+          requestId,
+          message:
+            "We could not check your admission record right now. Please try again.",
+        });
+      return false;
+    } finally {
+      if (pendingIdentityRequest.current?.id === requestId)
+        pendingIdentityRequest.current = null;
+    }
+  }
+
+  async function navigateToStep(index: number) {
+    if (
+      checkingAdmission ||
+      recoveringAdmission ||
+      verifyingCurrentStudent ||
+      submissionStatus === "submitting"
+    )
+      return;
+    if (
+      !existingStudentFlow &&
+      index > studentStepIndex &&
+      !(await ensureNewIdentityIsClear())
+    )
+      return;
+    dispatch({ type: "navigated", index });
   }
 
   async function goNext() {
@@ -244,12 +385,17 @@ export default function AdmissionWizard() {
     if (
       !currentStepReadyToContinue ||
       verifyingCurrentStudent ||
+      checkingAdmission ||
+      recoveringAdmission ||
       submissionStatus === "submitting"
     ) {
       return;
     }
 
-    if (currentStep.id === "currentStudent" && !form.current_student_record_id) {
+    if (
+      currentStep.id === "currentStudent" &&
+      !form.current_student_record_id
+    ) {
       dispatch({ type: "verificationPending", value: true });
 
       try {
@@ -267,7 +413,7 @@ export default function AdmissionWizard() {
       }
     }
 
-    dispatch({ type: "navigated", index: nextIndex });
+    await navigateToStep(nextIndex);
   }
 
   function goBack() {
@@ -277,6 +423,13 @@ export default function AdmissionWizard() {
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     dispatch({ type: "errorChanged", message: "" });
+    if (
+      checkingAdmission ||
+      recoveringAdmission ||
+      submissionStatus === "submitting" ||
+      showingAdmissionRecovery
+    )
+      return;
 
     if (existingStudentFlow) {
       if (!showingExistingStudentNotice) {
@@ -285,28 +438,53 @@ export default function AdmissionWizard() {
       return;
     }
 
+    if (!isLastStep) {
+      await goNext();
+      return;
+    }
+
     const invalidStepIndex = firstIncompleteStepIndex(
       form,
       consent,
-      visibleSteps
+      visibleSteps,
     );
 
     if (invalidStepIndex !== -1) {
       dispatch({ type: "navigated", index: invalidStepIndex });
-      dispatch({ type: "errorChanged", message: "Complete the remaining admission steps before submitting your application." });
+      dispatch({
+        type: "errorChanged",
+        message:
+          "Complete the remaining admission steps before submitting your application.",
+      });
       return;
     }
+
+    if (!(await ensureNewIdentityIsClear())) return;
 
     try {
       dispatch({ type: "submissionStarted" });
       const result = await submitAdmission(form, consent);
-      dispatch({ type: "submitted", confirmation: result, index: visibleSteps.length - 1 });
+      if (result.existingRecord) {
+        dispatch({
+          type: "admissionDuplicateDetected",
+          key: identityKey,
+          requestId: ++identitySequence.current,
+          studentIndex: studentStepIndex,
+        });
+        return;
+      }
+      dispatch({
+        type: "submitted",
+        confirmation: result,
+        index: visibleSteps.length - 1,
+      });
     } catch (error) {
       dispatch({
         type: "submissionFailed",
-        message: error instanceof Error
-          ? error.message
-          : "We could not submit your admission form right now. Please try again.",
+        message:
+          error instanceof Error
+            ? error.message
+            : "We could not submit your admission form right now. Please try again.",
       });
     }
   }
@@ -318,10 +496,34 @@ export default function AdmissionWizard() {
       case "program":
         return <ProgramStep form={form} onChange={updateField} />;
       case "student":
+        if (showingAdmissionRecovery)
+          return (
+            <ExistingAdmissionStep
+              key={identityKey}
+              identity={{
+                firstName: form.student_first_name,
+                lastName: form.student_last_name,
+                birthDate: form.student_birth_date,
+              }}
+              onEdit={editAdmissionIdentity}
+              onPendingChange={(value) =>
+                dispatch({ type: "admissionRecoveryPending", value })
+              }
+            />
+          );
+        return (
+          <DetailsStep stepId="student" form={form} onChange={updateField} />
+        );
       case "contact":
       case "lastSchool":
       case "guardian":
-        return <DetailsStep stepId={currentStep.id} form={form} onChange={updateField} />;
+        return (
+          <DetailsStep
+            stepId={currentStep.id}
+            form={form}
+            onChange={updateField}
+          />
+        );
       case "currentStudent":
         if (showingExistingStudentNotice && existingStudentNotice) {
           return (
@@ -365,7 +567,9 @@ export default function AdmissionWizard() {
           <ReviewStep
             form={form}
             consent={consent}
-            onConsentChange={(value) => dispatch({ type: "consentChanged", value })}
+            onConsentChange={(value) =>
+              dispatch({ type: "consentChanged", value })
+            }
           />
         );
       default:
@@ -374,7 +578,10 @@ export default function AdmissionWizard() {
   }
 
   return (
-    <section id="admission-form" className="relative z-10 bg-gray-50 pb-10 sm:pb-16">
+    <section
+      id="admission-form"
+      className="relative z-10 bg-gray-50 pb-10 sm:pb-16"
+    >
       <div className="mx-auto -mt-6 w-full max-w-7xl px-3 sm:px-6 lg:-mt-12 lg:px-8">
         <div className="grid items-start gap-3 sm:gap-4 lg:grid-cols-[290px_minmax(0,1fr)] lg:gap-6">
           <aside className="min-w-0 rounded-lg border border-gray-200 bg-white shadow-sm">
@@ -423,7 +630,10 @@ export default function AdmissionWizard() {
               </div>
             </div>
 
-            <ol className="hidden gap-1 p-3 lg:grid" aria-label="Admission steps">
+            <ol
+              className="hidden gap-1 p-3 lg:grid"
+              aria-label="Admission steps"
+            >
               {renderStepLinks()}
             </ol>
 
@@ -465,10 +675,16 @@ export default function AdmissionWizard() {
 
               <div className="sticky bottom-0 z-20 flex flex-col gap-3 rounded-b-lg border-t border-gray-200 bg-gray-50 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:flex-row sm:items-center sm:justify-between sm:px-7 sm:py-5 lg:static">
                 {submissionError ? (
-                  <p role="alert" className="min-w-0 text-sm font-medium wrap-break-word text-red-700">
+                  <p
+                    role="alert"
+                    className="min-w-0 text-sm font-medium wrap-break-word text-red-700"
+                  >
                     {submissionError}
                   </p>
-                ) : !confirmation && !showingExistingStudentNotice && !currentStepComplete ? (
+                ) : !confirmation &&
+                  !showingExistingStudentNotice &&
+                  !showingAdmissionRecovery &&
+                  !currentStepComplete ? (
                   <p className="min-w-0 text-xs leading-5 font-medium text-secondary sm:text-sm">
                     {currentStep.id === "currentStudent" &&
                     currentStudentInputsComplete(form)
@@ -479,20 +695,37 @@ export default function AdmissionWizard() {
                   </p>
                 ) : null}
 
-                <div className={cn(
-                  "grid w-full shrink-0 grid-cols-[minmax(0,0.75fr)_minmax(0,1.5fr)] gap-2 sm:ml-auto sm:flex sm:w-auto sm:gap-3",
-                  (isFirstStep || confirmation || showingExistingStudentNotice) && "grid-cols-1"
-                )}>
+                <div
+                  className={cn(
+                    "grid w-full shrink-0 grid-cols-[minmax(0,0.75fr)_minmax(0,1.5fr)] gap-2 sm:ml-auto sm:flex sm:w-auto sm:gap-3",
+                    (isFirstStep ||
+                      confirmation ||
+                      showingExistingStudentNotice ||
+                      showingAdmissionRecovery) &&
+                      "grid-cols-1",
+                  )}
+                >
                   <button
                     type="button"
-                    onClick={confirmation || showingExistingStudentNotice ? resetWizard : goBack}
+                    onClick={
+                      confirmation || showingExistingStudentNotice
+                        ? resetWizard
+                        : goBack
+                    }
                     disabled={
-                      verifyingCurrentStudent || submissionStatus === "submitting" ||
-                      (!(confirmation || showingExistingStudentNotice) && isFirstStep)
+                      verifyingCurrentStudent ||
+                      checkingAdmission ||
+                      recoveringAdmission ||
+                      submissionStatus === "submitting" ||
+                      (!(confirmation || showingExistingStudentNotice) &&
+                        isFirstStep)
                     }
                     className={cn(
                       "inline-flex min-h-12 items-center justify-center gap-2 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-semibold text-gray-800 transition hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-11 sm:px-5",
-                      isFirstStep && !confirmation && !showingExistingStudentNotice && "hidden sm:inline-flex"
+                      isFirstStep &&
+                        !confirmation &&
+                        !showingExistingStudentNotice &&
+                        "hidden sm:inline-flex",
                     )}
                   >
                     {confirmation || showingExistingStudentNotice ? (
@@ -508,10 +741,19 @@ export default function AdmissionWizard() {
                     )}
                   </button>
 
-                  {!confirmation && !showingExistingStudentNotice && !existingStudentFlow && isLastStep ? (
+                  {!confirmation &&
+                  !showingExistingStudentNotice &&
+                  !showingAdmissionRecovery &&
+                  !existingStudentFlow &&
+                  isLastStep ? (
                     <button
                       type="submit"
-                      disabled={!formComplete || submissionStatus === "submitting"}
+                      disabled={
+                        !formComplete ||
+                        checkingAdmission ||
+                        recoveringAdmission ||
+                        submissionStatus === "submitting"
+                      }
                       className="inline-flex min-h-12 items-center justify-center gap-2 rounded-md bg-secondary px-3 py-2 text-sm font-semibold text-white transition hover:bg-secondary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary/40 disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-11 sm:px-5"
                     >
                       {submissionStatus === "submitting"
@@ -519,18 +761,26 @@ export default function AdmissionWizard() {
                         : "Submit for Review"}
                       <Send size={16} aria-hidden="true" />
                     </button>
-                  ) : !confirmation && !showingExistingStudentNotice ? (
+                  ) : !confirmation &&
+                    !showingExistingStudentNotice &&
+                    !showingAdmissionRecovery ? (
                     <button
                       type="button"
                       onClick={goNext}
                       disabled={
                         !currentStepReadyToContinue ||
                         verifyingCurrentStudent ||
+                        checkingAdmission ||
+                        recoveringAdmission ||
                         submissionStatus === "submitting"
                       }
                       className="inline-flex min-h-12 items-center justify-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-semibold text-white transition hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-11 sm:px-5"
                     >
-                      {verifyingCurrentStudent ? "Verifying record..." : "Continue"}
+                      {checkingAdmission
+                        ? "Checking admission..."
+                        : verifyingCurrentStudent
+                          ? "Verifying record..."
+                          : "Continue"}
                       <ArrowRight size={16} aria-hidden="true" />
                     </button>
                   ) : null}

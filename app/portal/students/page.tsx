@@ -2,7 +2,7 @@ import { PortalCount, PortalPageHeader } from "@/components/portal/page-header";
 import { requireAdmin } from "@/lib/auth";
 import { ApplicationStatus } from "@/lib/generated/prisma/enums";
 import { prisma } from "@/lib/prisma";
-import { formatDate } from "@/lib/utils";
+import { formatDateTime } from "@/lib/utils";
 import { StudentsTable } from "./students-table";
 
 export default async function StudentsPage() {
@@ -40,7 +40,7 @@ export default async function StudentsPage() {
       <section className="overflow-hidden rounded-lg border border-border bg-card shadow-sm">
         <StudentsTable students={students.map((application) => ({
           ...application, id: application.id.toString(), updatedAt: application.updatedAt.toISOString(),
-          approvedDate: formatDate(application.updatedAt),
+          approvedDate: formatDateTime(application.updatedAt),
         }))} />
       </section>
     </main>

@@ -31,6 +31,7 @@ export function TeacherSetupEmailForm({ teacher, compact = false }: SetupEmailFo
   }, [compact, state, router]);
 
   if (teacher.accountStatus === "Active") return <p className="text-sm text-muted-foreground">This teacher has activated their portal account.</p>;
+  if (teacher.accountStatus === "Email Unverified") return <p className="text-sm text-muted-foreground">This teacher already has an account and needs to verify their email before signing in to the portal.</p>;
   if (teacher.status === "Resigned") return <p className="text-sm text-muted-foreground">Account setup is unavailable for resigned employees.</p>;
   if (teacher.accountStatus === "Account Conflict") return <p className="text-sm text-muted-foreground">An existing account uses this employee&apos;s email address. Review the employee profile before sending an account setup email.</p>;
 

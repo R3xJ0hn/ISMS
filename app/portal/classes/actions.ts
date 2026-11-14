@@ -1,6 +1,6 @@
 "use server";
 
-import { createClass, updateClass } from "@/lib/classes/admin";
+import { createClass, updateClass, updateClassStatus } from "@/lib/classes/admin";
 import { getClassRosterReviewReport } from "@/lib/classes/roster-review";
 import type { ClassFormState } from "@/lib/classes/validation";
 import { isRedirectError } from "next/dist/client/components/redirect-error";
@@ -11,6 +11,10 @@ export async function createClassAction(previousState: ClassFormState, formData:
 
 export async function updateClassAction(previousState: ClassFormState, formData: FormData) {
   return updateClass(previousState, formData);
+}
+
+export async function updateClassStatusAction(formData: FormData) {
+  return updateClassStatus(formData);
 }
 
 /** The report service authorizes access before reading records or refreshing its cache. */

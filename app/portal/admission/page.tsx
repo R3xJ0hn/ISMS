@@ -1,4 +1,4 @@
-import { parseRecordId, formatDate } from "@/lib/utils";
+import { parseRecordId, formatDateTime } from "@/lib/utils";
 import { AddAdmittedStudentModal, BulkAdmitStudentsModal } from "@/app/portal/admission/admitted-student-form";
 import { AdmissionsTable } from "./admissions-table";
 import { PortalCount, PortalPageHeader } from "@/components/portal/page-header";
@@ -64,7 +64,7 @@ export default async function AdmissionPage({ searchParams }: AdmissionPageProps
             ...application,
             id: application.id.toString(),
             submittedAt: application.submittedAt?.toISOString() ?? null,
-            submittedDate: formatDate(application.submittedAt),
+            submittedDate: formatDateTime(application.submittedAt),
           }))}
           branches={options.branches}
           selectedBranchId={selectedBranchId?.toString() ?? ""}

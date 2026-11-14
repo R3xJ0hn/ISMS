@@ -4,6 +4,7 @@ import Link from "next/link";
 import { InteractivePortalTable, type InteractiveTableColumn } from "@/components/portal/interactive-table";
 import type { EmployeeStatus } from "@/lib/generated/prisma/enums";
 import { TeacherSetupEmailForm } from "./teacher-invitation-form";
+import type { TeacherAccountStatus } from "@/lib/teachers/records";
 
 export type TeacherTableRow = {
   employeeRecordId: string;
@@ -12,7 +13,7 @@ export type TeacherTableRow = {
   emailAddress: string;
   contactNumber: string;
   status: EmployeeStatus;
-  accountStatus: "Not Activated" | "Setup Email Sent" | "Setup Expired" | "Active" | "Account Conflict";
+  accountStatus: TeacherAccountStatus;
   invitationCreatedAt: string | null;
 };
 
@@ -24,7 +25,7 @@ const columns: InteractiveTableColumn<TeacherTableRow>[] = [
   { header: "Account status", sortValue: (teacher) => teacher.accountStatus, cell: (teacher) => teacher.accountStatus },
   { header: "Actions", cell: (teacher) => (
     <div className="flex flex-wrap items-center gap-3">
-      {teacher.status !== "Resigned" && teacher.accountStatus !== "Active" && teacher.accountStatus !== "Account Conflict" && <TeacherSetupEmailForm teacher={teacher} compact />}
+      {teacher.status !== "Resigned" && teacher.accountStatus !== "Active" && teacher.accountStatus !== "Email Unverified" && teacher.accountStatus !== "Account Conflict" && <TeacherSetupEmailForm teacher={teacher} compact />}
       <Link href={`/portal/employees/${teacher.employeeRecordId}/edit`} className="font-medium text-primary hover:underline" aria-label={`Edit employee ${teacher.fullName}`}>Edit employee</Link>
     </div>
   ) },

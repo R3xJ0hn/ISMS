@@ -16,9 +16,9 @@ export default async function NewClassPage() {
         <ClassForm mode="create" {...options} />
       ) : (
         <section className="max-w-3xl rounded-lg border border-border bg-card p-5 shadow-sm" aria-label="Add a teacher first">
-          <h2 className="text-base font-semibold">Set up a teacher account first</h2>
-          <p className="mt-2 text-sm text-muted-foreground">Send an account setup email to an employee with the Teacher role. Once they verify their email and set a password, return here to assign the class.</p>
-          <Button asChild className="mt-4"><Link href="/portal/teachers"><UserPlus aria-hidden="true" />Manage teachers</Link></Button>
+          <h2 className="text-base font-semibold">Add a Teacher employee first</h2>
+          <p className="mt-2 text-sm text-muted-foreground">Save a non-resigned employee with the Teacher role. Account creation and email verification can be completed after assigning classes.</p>
+          <Button asChild className="mt-4"><Link href="/portal/employees/new"><UserPlus aria-hidden="true" />Add employee</Link></Button>
         </section>
       )}
     </PortalFormPage>
