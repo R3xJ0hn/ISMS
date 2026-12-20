@@ -12,6 +12,7 @@ export type ClassRosterCrossMatchResult =
 export async function getClassRosterComparison(
   spreadsheetUrl: string | null,
   enrolled: readonly RosterDatabaseRecord[],
+  { studentRecordLinks = false }: { studentRecordLinks?: boolean } = {},
 ): Promise<ClassRosterCrossMatchResult> {
   if (!spreadsheetUrl?.trim()) {
     return { success: false, message: "Connect a Google Sheet from the class Overview before comparing student lists." };
@@ -34,7 +35,11 @@ export async function getClassRosterComparison(
         console.error("Failed to load class roster profile images.");
       }
     }
-    return { success: true, comparison, profiles };
+    const images = new Map(profiles.map((profile) => [profile.id, profile.imageUrl]));
+    return { success: true, comparison, profiles: profileIds.map((id) => ({
+      id, imageUrl: images.get(id) ?? null,
+      ...(studentRecordLinks ? { recordHref: `/portal/students/record/${id}` } : {}),
+    })) };
   } catch {
     console.error("Failed to compare the class roster.");
     return { success: false, message: "Unable to compare the saved student records right now. Please refresh to try again." };

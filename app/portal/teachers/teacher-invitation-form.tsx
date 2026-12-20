@@ -7,7 +7,7 @@ import { Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { TeacherFormState } from "@/lib/teachers/validation";
 import { useActionToast } from "@/components/portal/toasts";
-import { sendTeacherSetupEmailAction } from "./actions";
+import { sendTeacherSetupEmailAction } from "@/app/portal/account-actions";
 import type { TeacherTableRow } from "./teachers-table";
 
 type SetupEmailFormProps = {

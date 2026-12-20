@@ -1,3 +1,4 @@
+import { PublicPageHeader } from "@/components/public/page-header";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, MapPin } from "lucide-react";
@@ -17,18 +18,13 @@ export default async function BranchesPage() {
 
   return (
     <>
-      <section className="relative overflow-hidden bg-primary text-white">
-        <div aria-hidden="true" className="pointer-events-none absolute -right-24 -top-24 size-80 rounded-full border-48 border-white/5" />
-        <div className="relative mx-auto max-w-7xl px-5 py-12 sm:px-6 sm:py-16 lg:px-8">
-          <p className="text-sm font-semibold uppercase tracking-widest text-accent">Our school branches</p>
-          <h1 className="mt-3 max-w-3xl text-4xl font-black tracking-tight sm:text-5xl lg:text-6xl">Find your Datamex branch</h1>
-          <p className="mt-5 max-w-2xl text-base leading-7 text-white/85 sm:text-lg">Explore our campuses, find their locations, and contact your preferred branch about admissions.</p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <a href="#branch-directory" className="inline-flex items-center gap-2 rounded-lg bg-accent px-5 py-3 text-sm font-semibold text-accent-foreground transition hover:bg-accent/90 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"><MapPin size={18} aria-hidden="true" />Browse branches</a>
-            <Link href="/admission" className="inline-flex items-center gap-2 rounded-lg border border-white/40 px-5 py-3 text-sm font-semibold transition hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">Apply for admission<ArrowRight size={16} aria-hidden="true" /></Link>
-          </div>
+      <PublicPageHeader label="Our school branches" title="Find your Datamex branch">
+        <p className="mt-5 max-w-2xl text-base leading-7 text-white/85 sm:text-lg">Explore our campuses, find their locations, and contact your preferred branch about admissions.</p>
+        <div className="mt-8 flex flex-wrap gap-3">
+          <a href="#branch-directory" className="inline-flex items-center gap-2 rounded-lg bg-accent px-5 py-3 text-sm font-semibold text-accent-foreground transition hover:bg-accent/90 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"><MapPin size={18} aria-hidden="true" />Browse branches</a>
+          <Link href="/admission" className="inline-flex items-center gap-2 rounded-lg border border-white/40 px-5 py-3 text-sm font-semibold transition hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">Apply for admission<ArrowRight size={16} aria-hidden="true" /></Link>
         </div>
-      </section>
+      </PublicPageHeader>
 
       <section id="branch-directory" aria-labelledby="branch-directory-heading" className="mx-auto max-w-7xl scroll-mt-28 px-5 py-12 sm:px-6 sm:py-16 lg:px-8">
         <div className="mb-8 flex flex-wrap items-center justify-between gap-4">

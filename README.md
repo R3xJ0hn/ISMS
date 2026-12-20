@@ -426,19 +426,19 @@ Teachers can release or hide each configured grading period independently throug
 
 Student **My grades** uses the student's saved class enrollments. Choose a school year and academic term to view grades from each connected spreadsheet, using the same `GOOGLE_SCRIPT_URL` and `GOOGLE_SCRIPT_SECRET` service as the class workspace. Subject names/codes, units, instructors, class references, and grading-period definitions come from the database. The page requests only the signed-in student's record and respects each teacher's grading-period visibility; final averages, equivalents, and summary notes stay hidden until all periods are released.
 
-The latest assigned school year is selected first, followed by its first assigned academic term. Term options come from the student's classes, including third terms and migrated **Term not assigned** records. Missing links or spreadsheet failures are shown per class, so available grades remain visible. Identity, membership, spreadsheet mapping, and visibility are checked again after remote requests. Grades, Classwork, and To-dos share this loading and privacy logic in `lib/classes/student.ts`.
+My Grades defaults to the latest assigned school year and the term with the highest saved position in that year. Students can choose any other year and term assigned to them. A spreadsheet error appears beside the affected class so other grades remain visible. Grades, Classwork, and To-dos use `lib/classes/student.ts` to recheck identity, enrollment, spreadsheet mapping, and period visibility after each batch of requests.
 
 Student **To-dos** lists only activities without a recorded score from classes marked **Ongoing**, grouped by subject. Each task shows its grading period, category, and points and links to that class's Classwork tab. Zero scores and recorded values such as ABS or INC are excluded, along with Additional Points. Only the signed-in student's records and released periods are used. Classes in Grade finalization or Locked status are excluded. Use **Refresh** to reload records; unavailable classwork appears in a separate expandable notice so it is not mistaken for having no tasks.
 
 ### Add class students
 
-In **Manage Classes**, use the Branch, School year, Year level, Program, and Term dropdowns to narrow the table. Desktop search and filters share one row; scroll the filter strip to reach more options, with **Clear filters** kept on the right whenever filters are active. The table shows the school year and term together in one column. Student profile thumbnails show each name on hover or keyboard focus, with pastel initials when a photo is missing and a `+N` badge for the rest of the roster.
+In **Manage Classes**, use the labeled Branch, School year, Year level, Program, Term, and Status dropdowns to narrow the table. Selected filters are highlighted in violet. Desktop search and filters share one row; scroll the filter strip to reach more options, with **Clear** kept on the right whenever filters are active. On mobile, open **Filters** to view the controls and active-filter count. Changing or clearing filters preserves your search, sorting, and chosen page size and returns the table to its first page. The table shows the school year and term together in one column. Student profile thumbnails show each name on hover or keyboard focus, with pastel initials when a photo is missing and a `+N` badge for the rest of the roster.
 
-Class rows are grouped by **School year → Semester → Program → Year level**. Each group shows its matching class count, and column sorting applies within those groups. A group's heading repeats when its records continue onto another page.
+Class rows are grouped by **School year → Academic term → Year level → Program**. The newest year, highest term position, and highest year level appear first. Programs are alphabetical by code. Column sorting applies within each group. A group's heading repeats when its records continue onto another page.
 
 Every class receives a permanent reference such as **CLS-15**. Search by this code to find the assignment; its reference stays the same when class details change. In Add/Edit Class, administrators can choose **Ongoing**, **Grade finalization** (classes have ended while grades and missing work are being finalized), or **Locked**. These are display statuses for now: they do not restrict teachers' spreadsheet or visibility changes. The **Status** filter helps locate classes in each stage.
 
-Teacher **My Classes** and student **My classes** use the same school year, academic term, program, and year-level groups. Newest school years appear first; academic terms follow their saved order. Within each group, cards show **Ongoing**, then **Grade finalization**, then **Locked**, with subjects alphabetized within each status. Every card displays its class code and status. Search by class code, subject, or program, or combine the school year, term, year level, program, and status filters.
+Teacher and student **My Classes** use the same grouping and order as Manage Classes. Within a group, subjects appear alphabetically. Classes with the same subject are ordered by status, starting with **Ongoing**, then **Grade finalization**, then **Locked**. Every card displays its class code and status. Search by class code, subject, or program, or combine the school year, term, year level, program, and status filters.
 
 In Add/Edit Class, search for saved students by name or number and select a dropdown result. The selected roster shows their names and photos, with a remove button.
 
@@ -452,7 +452,16 @@ Choose **Export → Excel (.xlsx)** to download every enrolled student, includin
 
 Open **Google Sheets cross-match** to compare the connected spreadsheet with the database. This reads names from **INPUT column B** and student numbers from **column F**, starting at **row 11**. It does not depend on the REPORT tab, so you can investigate roster problems even when the grade summary fails. Enable **INPUT!G7** to allow the roster to be read.
 
-The comparison matches exact student numbers, preserving capitalization and leading zeros. Database names display in the sheet's **Last name, First name Middle name** format, excluding the separate suffix field. Name checks compare the last name and complete first name, including every word of a multiword first name. Middle names are ignored, whether omitted, abbreviated, or different in the spreadsheet. Comparison ignores capitalization, extra whitespace, and spacing around the comma, while keeping name order, punctuation, and accents. It flags missing numbers or names, duplicate numbers or names, unmatched students, name differences, and students saved in the database but not enrolled in this class. **Name differs** stays amber; other issues are red to draw attention. Switch between **Google Sheet students** and **Missing from sheet** tabs to view the two lists. **Refresh** reads the current lists again. Comparing does not edit the database or spreadsheet; use **Edit class** or correct the sheet yourself.
+The comparison matches exact student numbers, preserving capitalization and leading zeros. Database names display in the sheet's **Last name Suffix, First name Middle name** format. Name checks compare the last name and complete first name, including every word of a multiword first name. Middle names and common suffixes such as Jr., Sr., II, and III do not cause false differences when they are omitted or placed differently in the sheet. Comparison ignores capitalization, extra whitespace, and spacing around the comma, while keeping compound surnames, given-name words, and accents. **Name differs** stays amber; other issues are red.
+
+Use the summary cards, result filter, search, and **Google Sheet students / Missing from sheet** tabs to navigate the results. The admin view provides these actions:
+
+- Click a database student's name or photo to open their saved record.
+- **Not enrolled in this class → Enroll** adds that saved student to the current class.
+- **Not found in database → Admit** opens the admission form with the student number and class details filled in. Enter the remaining personal details, save, then enroll the new record from cross-match. No email, birth date, or name parts are guessed from the spreadsheet.
+- **Missing from sheet → Unenroll** removes only that class membership after confirmation; the student record is kept.
+
+Actions recheck the current spreadsheet and database before saving. Duplicate or ambiguous identities cannot be enrolled automatically. Reopen a Locked class before changing its membership. Teacher cross-match stays read-only. **Refresh** reloads the comparison; these actions never change the Google Sheet.
 
 Existing Apps Script installations must copy the updated [script/app-script.js](script/app-script.js) and update their deployed version to enable the new `class_roster` action. Keep the same deployment URL and shared secret.
 
@@ -471,7 +480,9 @@ Run these from the project root:
 | `npm run build` | Create a production build. |
 | `npm start` | Run a completed production build. |
 
-The `npm test` suite mocks email and spreadsheet providers and does not connect to the database.
+Run `npm test` from the project root. The tests use sample records and isolated services, so you can run them without a database or Google account. For a single suite, run `npx tsx --test tests/class-grade-order.test.ts` with the desired filename.
+
+Import pure functions directly in tests. For server modules, use `loadModule` from `tests/load-module.ts` and pass an explicit map of dependencies. The loader compiles each file once and creates a fresh context for each call. Unmocked imports fail the test. `loadAppsScript` runs the local script against sample spreadsheet data.
 
 Production builds need network access to download the configured Google fonts. For deployment, provide the environment settings to your host, use an HTTPS `APP_URL`, prepare the database and its SQL protections separately, then run the build and start commands. `npm start` uses production cookies, so serve production through HTTPS.
 
@@ -513,7 +524,12 @@ Before adding another helper or component, check these shared pieces:
 
 | Need | Existing code |
 | --- | --- |
-| Search, filters, sorting, and pagination | `components/portal/interactive-table.tsx`, with `data-table.tsx` for rendering. |
+| Admin page title, description, actions, and back link | Use `PortalPageHeader` or `PortalFormPage` from `components/portal/page-header.tsx`. The admin layout's `PortalHeaderProvider` and `PortalHeader` display them in one compact top bar; classroom pages retain their inline heading. New pages supply their own `title` and `description`, with optional action children. |
+| Search, filters, sorting, and pagination | `components/portal/interactive-table.tsx` handles table controls. Use `SearchField` from `components/portal/search-field.tsx` for a standalone search box. |
+| Page headings and account forms | `components/public/page-header.tsx` renders public page headings. `components/auth/account-card.tsx` and `password-setup-form.tsx` share the account layout and password fields. |
+| Admission and student records | `lib/admission/student-fields.ts` maps public and editor fields. `records.ts` defines the database selections. Both admin editors use `managed-students.ts` and both tables use `components/portal/student-columns.tsx`. |
+| Class lists and updates | `lib/classes/grouping.ts` controls ordering and filter choices. `student-preview.ts` prepares card and table data. `cache.ts` lists the pages refreshed after class changes. |
+| Server actions | Public account actions live in `app/(public)/auth-actions.ts`. Portal account and academic actions live in `app/portal/account-actions.ts` and `app/portal/academic-actions.ts`. Admissions and class pages have their own action modules. Export explicit async functions from these files. |
 | Branch/program or program/subject selections | `components/portal/assignment-form.tsx`; `readFormRecordIds` in `lib/utils.ts` validates selections, including explicit clear-all submissions. |
 | Form drafts, save notifications, and return navigation | `usePortalFormFeedback` in `components/portal/toasts.tsx`; modal forms can use `usePreservedFormDraft` without navigating. |
 | Student address and guardian updates | `lib/admission/student-relations.ts`, called inside each authorized update transaction. Shared records are copied before editing. |

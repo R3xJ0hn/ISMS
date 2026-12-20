@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { PasswordResetFormState } from "@/lib/auth/password-reset-validation";
 import { cn } from "@/lib/utils";
-import { requestPasswordResetAction } from "./actions";
+import { requestPasswordResetAction } from "@/app/(public)/auth-actions";
 
 const initialState: PasswordResetFormState = { success: false, message: "" };
 

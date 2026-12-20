@@ -7,6 +7,12 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
+export const compareNaturalText = new Intl.Collator("en", { numeric: true, sensitivity: "base" }).compare;
+
+export function firstQueryValue(value: string | string[] | undefined) {
+  return (Array.isArray(value) ? value[0] : value) ?? "";
+}
+
 export function normalizeText(value: unknown) {
   return typeof value === "string" ? value.trim() : ""
 }
@@ -287,8 +293,17 @@ export function readFormText(formData: FormData, key: string) {
   return readFormValue(formData, key).trim();
 }
 
+/** For required fields where duplicate entries and uploaded files must be rejected. */
+export function readSingleFormValue(form: FormData, key: string) {
+  const values = form.getAll(key);
+  return values.length === 1 && typeof values[0] === "string" ? values[0] : "";
+}
+
 /** Assignment forms send one optional empty sentinel so clearing differs from a missing field. */
-export function readFormRecordIds(formData: FormData, key: string): bigint[] | null {
+export function readFormRecordIds(formData: FormData, key: string, { maxDigits, maxIds }: {
+  maxDigits?: number;
+  maxIds?: number;
+} = { maxDigits: 20 }): bigint[] | null {
   const entries = formData.getAll(key);
   if (!entries.length || entries.length > 1001) return null;
   const ids = new Set<bigint>();
@@ -299,10 +314,11 @@ export function readFormRecordIds(formData: FormData, key: string): bigint[] | n
       hasEmptyEntry = true;
       continue;
     }
-    const id = typeof entry === "string" ? parseRecordId(entry, { maxDigits: 20 }) : null;
+    const id = typeof entry === "string" ? parseRecordId(entry, { maxDigits }) : null;
     if (id === null) return null;
     ids.add(id);
   }
+  if (maxIds !== undefined && entries.length - Number(hasEmptyEntry) > maxIds) return null;
   return [...ids];
 }
 
@@ -314,4 +330,14 @@ export function readFormFields<const Fields extends readonly string[]>(
   const read = trim ? readFormText : readFormValue;
   return Object.fromEntries(fields.map((field) => [field, read(formData, field)])) as
     Record<Fields[number], string>;
+}
+
+/** Bound simultaneous remote requests without serializing the whole list. */
+export async function forEachConcurrent<T>(items: readonly T[], limit: number, visit: (item: T) => Promise<void>) {
+  if (!Number.isSafeInteger(limit) || limit < 1) throw new RangeError("Expected a positive concurrency limit.");
+  let next = 0;
+  async function worker() {
+    while (next < items.length) await visit(items[next++]);
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
 }

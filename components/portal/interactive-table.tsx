@@ -1,12 +1,12 @@
 "use client";
 
-import { useId, useMemo, useRef, useState, type Key, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Search, X } from "lucide-react";
+import { useId, useLayoutEffect, useMemo, useRef, useState, type Key, type ReactNode } from "react";
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SearchField } from "@/components/portal/search-field";
 import { PortalTable, type PortalTableColumn } from "./data-table";
 import { PortalEmptyState } from "./page-header";
-import { filterTableRows, paginateTableRows, sortTableRows, type TableSortDirection, type TableSortValue } from "@/lib/table";
+import { defaultPageSize, filterTableRows, paginateTableRows, sortTableRows, type TableSortDirection, type TableSortValue } from "@/lib/table";
 
 export type InteractiveTableColumn<T> = PortalTableColumn<T> & {
   sortValue?: (row: T) => TableSortValue;
@@ -23,7 +23,7 @@ export type TableGrouping<T> = {
 export function InteractivePortalTable<T>({
   rows, columns, rowKey, searchValue, searchLabel = "Search table", searchPlaceholder = "Search...",
   initialSort, className, cellClassName, rowLabel = "records", emptyTitle = "No records found", toolbarControls,
-  toolbarLayout = "wrap", resetKey, grouping, sortSelectClassName,
+  toolbarLayout = "wrap", resetKey, resetBehavior = "all", grouping, sortSelectClassName,
 }: {
   rows: T[];
   columns: InteractiveTableColumn<T>[];
@@ -39,6 +39,7 @@ export function InteractivePortalTable<T>({
   toolbarControls?: ReactNode;
   toolbarLayout?: "wrap" | "single-row";
   resetKey?: string;
+  resetBehavior?: "all" | "page";
   grouping?: TableGrouping<T>;
   sortSelectClassName?: string;
 }) {
@@ -48,16 +49,22 @@ export function InteractivePortalTable<T>({
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<TableSort | undefined>(initialSort);
   const [page, setPage] = useState(0);
-  const [pageSize, setPageSize] = useState(50);
+  const [pageSize, setPageSize] = useState(defaultPageSize);
   const [previousResetKey, setPreviousResetKey] = useState(resetKey);
 
-  // Reset the table view without remounting its toolbar or losing filter focus/scroll.
+  useLayoutEffect(() => {
+    scrollAreaRef.current?.scrollTo({ top: 0 });
+  }, [resetKey]);
+
+  // Keep the toolbar mounted so filter focus and scroll position survive resets.
   if (previousResetKey !== resetKey) {
     setPreviousResetKey(resetKey);
-    setQuery("");
-    setSort(initialSort);
     setPage(0);
-    setPageSize(50);
+    if (resetBehavior === "all") {
+      setQuery("");
+      setSort(initialSort);
+      setPageSize(defaultPageSize);
+    }
   }
 
   const sortedRows = useMemo(() => {
@@ -110,13 +117,8 @@ export function InteractivePortalTable<T>({
     <>
       <div className={toolbarLayout === "single-row" ? "grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-3 border-b border-border p-4 @4xl:flex" : "flex flex-wrap items-center justify-between gap-3 border-b border-border p-4"}>
         <div className={toolbarLayout === "single-row" ? `relative w-full min-w-0 @4xl:w-56 @4xl:shrink-0 ${sortSelectClassName ? "" : "col-span-2"}` : toolbarControls ? "relative w-full min-w-0 sm:w-auto sm:min-w-56 sm:max-w-md sm:flex-1" : "relative w-full sm:max-w-sm"}>
-          <label htmlFor={inputId} className="sr-only">{searchLabel}</label>
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-          <Input
-            id={inputId} role="searchbox" value={query} placeholder={searchPlaceholder} className="pl-9 pr-10"
-            onChange={(event) => { setQuery(event.target.value); changePage(0); }}
-          />
-          {query && <Button type="button" variant="ghost" size="icon-sm" className="absolute right-1 top-1/2 -translate-y-1/2" aria-label="Clear search" onClick={() => { setQuery(""); changePage(0); }}><X className="size-4" /></Button>}
+          <SearchField label={searchLabel} placeholder={searchPlaceholder} value={query}
+            onChange={(value) => { setQuery(value); changePage(0); }} />
         </div>
         {toolbarControls ?? <p className="text-xs text-muted-foreground">Click a column heading to sort.</p>}
         {sortSelectClassName && <div data-table-sort className={sortSelectClassName}>

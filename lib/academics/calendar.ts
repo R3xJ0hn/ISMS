@@ -1,3 +1,5 @@
+import { compareNaturalText } from "@/lib/utils";
+
 /** Shared class calendar projection. No runtime semester or quarter catalog. */
 export const academicSelection = {
   academicTermId: true,
@@ -103,16 +105,21 @@ export function calendarVersion(calendar: ClassCalendar) {
     ]),
   ]);
 }
-export function termOptions(rows: readonly { term?: string | null }[]) {
-  return [
-    ...new Set(
-      rows
-        .map((row) => row.term)
-        .filter((value): value is string => Boolean(value)),
-    ),
-  ]
-    .sort((a, b) => a.localeCompare(b, "en", { numeric: true }))
-    .map((value) => ({ value, label: value }));
+
+export function termPosition({ termPosition: value }: { termPosition?: number }) {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : -1;
+}
+
+export function termOptions(rows: readonly { term?: string | null; termPosition?: number }[]) {
+  const positions = new Map<string, number>();
+  for (const row of rows) {
+    if (!row.term) continue;
+    const position = termPosition(row);
+    positions.set(row.term, Math.max(positions.get(row.term) ?? -1, position));
+  }
+  return [...positions]
+    .sort(([left, leftPosition], [right, rightPosition]) => rightPosition - leftPosition || compareNaturalText(right, left))
+    .map(([value]) => ({ value, label: value }));
 }
 export function formatTerm(value: string | null | undefined) {
   return value || "Term not assigned";

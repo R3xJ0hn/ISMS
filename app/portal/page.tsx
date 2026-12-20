@@ -3,6 +3,7 @@ import { studentNeedsAdmissionReview } from "@/lib/admission/student-review"
 import { UserRole } from "@/lib/generated/prisma/enums"
 import { portalTheme } from "@/lib/portal/theme"
 import { redirect } from "next/navigation"
+import { PortalPageHeader } from "@/components/portal/page-header"
 
 export default async function Page() {
   const session = await requireSession()
@@ -24,8 +25,7 @@ export default async function Page() {
 
   return (
     <main style={portalTheme} className="flex flex-1 flex-col gap-3 p-4 md:p-6">
-      <h1 className="text-2xl font-semibold">Portal</h1>
-      <p className="max-w-xl text-sm text-muted-foreground">You are signed in. Contact your administrator if you need access to school management tools.</p>
+      <PortalPageHeader label="Account" title="Portal" description="You are signed in. Contact your administrator if you need access to school management tools." />
     </main>
   );
 }

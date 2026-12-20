@@ -3,7 +3,7 @@ import { Prisma } from "@/lib/generated/prisma/client";
 import { assignableTeacherEmployeeWhere, visibleClassTeacherWhere } from "@/lib/teachers/records";
 import { prisma } from "@/lib/prisma";
 import { isAcademicLevelAllowedForProgram } from "@/lib/academic-levels";
-import { revalidatePath } from "next/cache";
+import { refreshClassPages } from "./cache";
 import { parseClassForm, parseClassStatusForm, type ClassFormState, type ClassStatusFormState } from "./validation";
 
 function missingClassError(): ClassFormState {
@@ -98,23 +98,6 @@ function saveClassError(error: unknown): ClassFormState {
     success: false,
     message: "Unable to save the class. Please try again.",
   };
-}
-
-function refreshClassPages(id: bigint) {
-  for (const path of [
-    "/portal/classes",
-    `/portal/classes/${id}`,
-    `/portal/classes/${id}/edit`,
-    "/portal/my-classes",
-    `/portal/my-classes/${id}`,
-    "/portal/classroom",
-    `/portal/classroom/${id}`,
-    "/portal/grades",
-    "/portal/to-dos",
-    "/portal/teachers",
-    "/portal/dashboard",
-  ])
-    revalidatePath(path);
 }
 
 async function saveClass(
@@ -338,7 +321,7 @@ async function saveClass(
     return saveClassError(error);
   }
 
-  if (result.success && savedId !== undefined) refreshClassPages(savedId);
+  if (result.success && savedId !== undefined) refreshClassPages(savedId, "class");
   return result;
 }
 
@@ -374,6 +357,6 @@ export async function updateClassStatus(formData: FormData): Promise<ClassStatus
     return { success: false, message: "Unable to update the class status. Please try again." };
   }
 
-  refreshClassPages(parsed.id);
+  refreshClassPages(parsed.id, "class");
   return { success: true, message: "Class status updated.", status: parsed.status };
 }

@@ -3,27 +3,16 @@
 import Link from "next/link";
 import { Eye, Pencil } from "lucide-react";
 import { InteractivePortalTable, type InteractiveTableColumn } from "@/components/portal/interactive-table";
-import { studentColumns } from "@/components/portal/student-columns";
+import { studentColumns, type StudentApplicationSummary } from "@/components/portal/student-columns";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { formatAcademicLevel } from "@/lib/academic-levels";
 import { formatStudentName, getInitials } from "@/lib/utils";
-import type { AcademicLevel, ApplicantType } from "@/lib/generated/prisma/enums";
 
-export type StudentTableRow = {
-  id: string;
-  applicantType: ApplicantType;
+export type StudentTableRow = StudentApplicationSummary & {
   updatedAt: string;
   approvedDate: string;
   branch: { title: string };
-  academicLevel: AcademicLevel;
-  program: { label: string };
-  student: Parameters<typeof formatStudentName>[0] & {
-    email: string;
-    phone: string | null;
-    studentNumber: string | null;
-    userImage?: string | null;
-  };
 };
 
 const columns: InteractiveTableColumn<StudentTableRow>[] = [
@@ -33,11 +22,11 @@ const columns: InteractiveTableColumn<StudentTableRow>[] = [
       <AvatarFallback>{getInitials(formatStudentName(row.student))}</AvatarFallback>
     </Avatar>
   ) },
-  { ...studentColumns.studentNumber, className: "whitespace-nowrap text-muted-foreground", sortValue: (row) => row.student.studentNumber },
-  { ...studentColumns.student, className: "min-w-48", sortValue: (row) => formatStudentName(row.student) },
-  { ...studentColumns.program, className: "min-w-44", sortValue: (row) => row.program.label + " " + formatAcademicLevel(row.academicLevel) },
+  studentColumns.studentNumber,
+  studentColumns.student,
+  studentColumns.program,
   { header: "Branch", className: "text-muted-foreground", sortValue: (row) => row.branch.title, cell: (row) => row.branch.title },
-  { ...studentColumns.contact, className: "max-w-64 break-all", sortValue: (row) => row.student.email },
+  studentColumns.contact,
   { header: "Approved", className: "whitespace-nowrap text-muted-foreground", sortValue: (row) => Date.parse(row.updatedAt), cell: (row) => row.approvedDate },
   { header: "Actions", className: "w-1 whitespace-nowrap", cell: (row) => (
     <div className="flex items-center gap-2">

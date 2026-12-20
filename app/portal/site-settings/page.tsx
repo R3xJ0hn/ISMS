@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, ExternalLink, Info, Mail } from "lucide-react";
 import { getSiteSettings } from "@/lib/site-settings/service";
+import { PortalPageHeader } from "@/components/portal/page-header";
 
 export default async function SiteSettingsPage() {
   const settings = await getSiteSettings();
@@ -13,12 +14,7 @@ export default async function SiteSettingsPage() {
 
   return (
     <main className="flex flex-1 flex-col gap-6 p-4 md:p-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Site Settings</h1>
-        <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-          Manage the information visitors see on the public website.
-        </p>
-      </div>
+      <PortalPageHeader label="Website" title="Site Settings" description="Manage the information visitors see on the public website." />
       <div className="grid w-full max-w-5xl gap-5 md:grid-cols-2">
         {sections.map(({ title, icon: Icon, href, publicHref, description, summary }) => (
           <section key={title} className="min-w-0 rounded-lg border border-border bg-card p-5 shadow-sm sm:p-6">

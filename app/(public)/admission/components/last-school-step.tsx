@@ -3,7 +3,8 @@
 import * as React from "react";
 import { AlertCircle, Check, CheckCircle2, ChevronDown, LoaderCircle, Search } from "lucide-react";
 
-import type { AdmissionLastSchool } from "@/lib/types/last-schools";
+import type { AdmissionLastSchool } from "@/lib/last-schools/types";
+import { lastSchoolFieldsFromRecord, studentSubmissionFields, type StudentUpdateField } from "@/lib/admission/student-fields";
 import { Field, FormFields, inputClass, TextField } from "./form-fields";
 import { detailsSteps, type DetailsFieldName } from "./form-schema";
 
@@ -21,22 +22,6 @@ const visibleSchoolSections = schoolSections.map((section) => ({
   ...section, fields: section.fields.filter(({ id }) => !hiddenSchoolFields.has(id)),
 }));
 const academicSection = detailsSteps.lastSchool.sections[2];
-
-function schoolValues(school: AdmissionLastSchool) {
-  return {
-    last_school_name: school.schoolName,
-    last_school_short_name: school.shortName ?? "",
-    last_school_id: school.schoolId ?? "",
-    last_school_type: school.schoolType,
-    last_school_house_number: school.address?.houseNumber ?? "",
-    last_school_subdivision: school.address?.subdivision ?? "",
-    last_school_street: school.address?.street ?? "",
-    last_school_barangay: school.address?.barangay ?? "",
-    last_school_city: school.address?.city ?? "",
-    last_school_province: school.address?.province ?? "",
-    last_school_postal_code: school.address?.postalCode ?? "",
-  } satisfies Partial<Record<DetailsFieldName, string>>;
-}
 
 export function LastSchoolStep({ form, onChange }: {
   form: LastSchoolFormValues;
@@ -120,8 +105,8 @@ export function LastSchoolStep({ form, onChange }: {
       if (!school) return;
       setOtherSelected(false);
       onChange("last_school_record_id", school.id);
-      for (const [field, fieldValue] of Object.entries(schoolValues(school))) {
-        onChange(field as DetailsFieldName, fieldValue);
+      for (const [field, fieldValue] of Object.entries(lastSchoolFieldsFromRecord(school))) {
+        onChange(studentSubmissionFields[field as StudentUpdateField], fieldValue);
       }
     }
 

@@ -39,9 +39,7 @@ export function ClassReviewReport() {
   const unavailable = classes.filter((row) => row.state === "unavailable");
   const disconnected = classes.filter((row) => row.state === "not_connected");
   const matchedCount = classes.filter((row) => row.state === "matched").length;
-  const rows = classes.filter((row) => row.state === category).sort((left, right) =>
-    Number(right.severity === "attention") - Number(left.severity === "attention") ||
-    (right.issueCount ?? 0) - (left.issueCount ?? 0) || left.subjectName.localeCompare(right.subjectName));
+  const rows = classes.filter((row) => row.state === category);
 
   return (
     <section aria-labelledby="class-review-report-heading" className="min-w-0 overflow-hidden rounded-2xl border border-slate-200/80 bg-card shadow-sm shadow-slate-200/40">

@@ -9,7 +9,7 @@ import { usePortalFormFeedback } from "@/components/portal/toasts";
 import { ProgramType } from "@/lib/generated/prisma/enums";
 import type { ProgramFormState, ProgramFormValues } from "@/lib/programs/validation";
 import { cn, formatProgramType } from "@/lib/utils";
-import { updateProgramAction } from "./actions";
+import { updateProgramAction } from "@/app/portal/academic-actions";
 
 type Field = {
   name: keyof ProgramFormValues;

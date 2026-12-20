@@ -3,7 +3,7 @@ import { PortalFormPage } from "@/components/portal/page-header";
 import { PortalAssignmentForm } from "@/components/portal/assignment-form";
 import { getBranchProgramEditData } from "@/lib/branch-programs/admin";
 import { formatProgramType } from "@/lib/utils";
-import { saveBranchProgramsAction } from "../../actions";
+import { saveBranchProgramsAction } from "@/app/portal/academic-actions";
 
 export default async function EditBranchProgramsPage({ params }: { params: Promise<{ branchId: string }> }) {
   const data = await getBranchProgramEditData((await params).branchId);

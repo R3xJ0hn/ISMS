@@ -6,24 +6,24 @@ import { notFound } from "next/navigation";
 import { AdmissionReviewDetails } from "@/app/(public)/admission/components/review-step";
 import { PortalFormPage } from "@/components/portal/page-header";
 import { Button } from "@/components/ui/button";
-import { getManagedStudentApplication } from "@/lib/admission/admin";
-import { getStudentProfileImage } from "@/lib/admission/student-profile-image";
+import { getManagedStudentApplication, getStudentProfileImage } from "@/lib/admission/managed-students";
 import { serializeAdmittedStudent } from "@/lib/admission/records";
 import { formatStudentName } from "@/lib/utils";
 
 export default async function StudentDetailsPage({ params }: { params: Promise<{ applicationId: string }> }) {
-  const application = await getManagedStudentApplication((await params).applicationId);
+  const application = await getManagedStudentApplication((await params).applicationId, { approvedOnly: false });
   if (!application) notFound();
   const userImage = await getStudentProfileImage(application.student);
+  const approved = application.applicationStatus === "approved";
 
   return (
     <PortalFormPage
       label="Manage Students" title={formatStudentName(application.student)}
       description={`Student number: ${application.student.studentNumber ?? "Pending"}`}
-      backHref="/portal/students" backLabel="Back to students"
+      backHref={approved ? "/portal/students" : "/portal/admission"} backLabel={approved ? "Back to students" : "Back to admissions"}
       headerActions={
         <Button asChild className="w-fit">
-          <Link href={`/portal/students/${application.id.toString()}/edit`}><Pencil aria-hidden="true" />Edit student</Link>
+          <Link href={approved ? `/portal/students/${application.id}/edit` : `/portal/admission/${application.id}/edit`}><Pencil aria-hidden="true" />Edit student</Link>
         </Button>
       }
     >

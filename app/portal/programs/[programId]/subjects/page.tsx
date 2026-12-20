@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { PortalFormPage } from "@/components/portal/page-header";
 import { PortalAssignmentForm } from "@/components/portal/assignment-form";
 import { getProgramSubjectEditData } from "@/lib/program-subjects/admin";
-import { saveProgramSubjectsAction } from "./actions";
+import { saveProgramSubjectsAction } from "@/app/portal/academic-actions";
 
 export default async function ProgramSubjectsPage({ params }: { params: Promise<{ programId: string }> }) {
   const data = await getProgramSubjectEditData((await params).programId);

@@ -1,12 +1,8 @@
 import { getEmployeeFullName } from "@/lib/employees/names";
-import { formatStudentName } from "@/lib/utils";
-import {
-  classStudentPreviewSelection,
-  serializeClassStudentPreviews,
-} from "./student-preview";
+import { forEachConcurrent, formatStudentName } from "@/lib/utils";
+import { classListItem, classListSelection, classSummary, classSummarySelection } from "./student-preview";
 import "server-only";
 import {
-  academicSelection,
   getClassCalendar,
   calendarVersion,
 } from "@/lib/academics/calendar";
@@ -15,7 +11,7 @@ import {
   getCurrentStudent,
   studentClassMembershipWhere,
 } from "@/lib/portal/student";
-import { classListOrderBy } from "./grouping";
+import { classListOrderBy, compareClassRecords } from "./grouping";
 import {
   getStudentClasswork,
   type ClassSummaryStudent,
@@ -33,19 +29,8 @@ import {
 import { getStudentSpreadsheetErrorMessage } from "./spreadsheet-errors";
 import type { Prisma } from "@/lib/generated/prisma/client";
 
-export const studentClassSelection = {
-  id: true,
-  classCode: true,
-  status: true,
-  subjectName: true,
-  sectionName: true,
-  schoolYear: true,
-  yearLevel: true,
-  programId: true,
-  spreadsheetUrl: true,
-  ...academicSelection,
-  program: { select: { code: true, label: true } },
-  branch: { select: { title: true } },
+const studentClassSelection = {
+  ...classSummarySelection,
   subject: { select: { name: true, code: true, units: true } },
   teacher: {
     select: {
@@ -87,8 +72,8 @@ export async function getStudentRecordReport(
     };
   const id = student.id,
     number = student.studentNumber?.trim() || null;
-  const load = () =>
-    prisma.class.findMany({
+  const load = async () => {
+    const rows = await prisma.class.findMany({
       where: {
         ...studentClassMembershipWhere(id),
         ...(options.classId ? { id: options.classId } : {}),
@@ -97,47 +82,30 @@ export async function getStudentRecordReport(
       select: studentClassSelection,
       orderBy: classListOrderBy,
     });
-  let allClasses = await load();
+    return rows.sort(compareClassRecords);
+  };
   const choose = options.choose ?? ((rows) => rows);
-  const initial = new Map(
-    choose(allClasses).map((row) => [String(row.id), row]),
-  );
-  const key = (row: StudentAssignedClass) =>
-    number && row.spreadsheetUrl && getSpreadsheetId(row.spreadsheetUrl)
-      ? JSON.stringify([
-          getSpreadsheetId(row.spreadsheetUrl),
-          number,
-          calendarVersion(getClassCalendar(row)),
-        ])
-      : null;
+  let allClasses = await load();
+  let selected = choose(allClasses);
+  const initial = new Map(selected.map((row) => [String(row.id), row]));
+  function requestKey(row: StudentAssignedClass) {
+    const sheetId = row.spreadsheetUrl && getSpreadsheetId(row.spreadsheetUrl);
+    return number && sheetId ? JSON.stringify([sheetId, number, calendarVersion(getClassCalendar(row))]) : null;
+  }
   const requests = new Map<string, StudentAssignedClass>();
   for (const row of initial.values()) {
-    const id = key(row);
+    const id = requestKey(row);
     if (id && getClassCalendar(row).periods.some((p) => p.visible))
       requests.set(id, row);
   }
-  const pending = [...requests],
-    results = new Map<string, StudentClassworkResult>();
-  let next = 0;
-  await Promise.all(
-    Array.from({ length: Math.min(3, pending.length) }, async () => {
-      while (next < pending.length) {
-        const [id, row] = pending[next++];
-        try {
-          results.set(
-            id,
-            await getStudentClasswork(
-              row.spreadsheetUrl!,
-              number!,
-              getClassCalendar(row),
-            ),
-          );
-        } catch {
-          results.set(id, { success: false, message: unavailable });
-        }
-      }
-    }),
-  );
+  const results = new Map<string, StudentClassworkResult>();
+  await forEachConcurrent([...requests], 3, async ([id, row]) => {
+    try {
+      results.set(id, await getStudentClasswork(row.spreadsheetUrl!, number!, getClassCalendar(row)));
+    } catch {
+      results.set(id, { success: false, message: unavailable });
+    }
+  });
   if (requests.size) {
     const current = await getCurrentStudent();
     if (
@@ -154,8 +122,9 @@ export async function getStudentRecordReport(
       };
     student = current;
     allClasses = await load();
+    selected = choose(allClasses);
   }
-  const classes = choose(allClasses).map((row) => {
+  const classes = selected.map((row) => {
     const calendar = getClassCalendar(row),
       original = initial.get(String(row.id));
     let result: StudentClassworkResult;
@@ -188,7 +157,7 @@ export async function getStudentRecordReport(
           "The class changed while records were loading. Refresh the page.",
       };
     else {
-      const response = results.get(key(row) ?? "");
+      const response = results.get(requestKey(row) ?? "");
       if (!response) result = { success: false, message: unavailable };
       else if (!response.success)
         result = {
@@ -204,9 +173,7 @@ export async function getStudentRecordReport(
             "Your spreadsheet record cannot be matched safely. Contact your teacher.",
         };
       else {
-        const visibility = Object.fromEntries(
-          calendar.periods.map((p) => [p.key, p.visible]),
-        );
+        const visibility = getClassPeriodVisibility(calendar);
         result = {
           success: true,
           record: {
@@ -224,38 +191,17 @@ export async function getStudentRecordReport(
   return { student, allClasses, classes, message: null };
 }
 
-function classroomMetadata(row: StudentAssignedClass) {
-  return {
-    id: String(row.id),
-    classCode: row.classCode,
-    status: row.status,
-    programId: row.programId ? String(row.programId) : null,
-    programCode: row.program?.code ?? null,
-    programLabel: row.program?.label ?? null,
-    schoolYear: row.schoolYear,
-    term: row.academicTerm.name,
-    termId: String(row.academicTermId),
-    termPosition: row.academicTerm.position,
-    sectionName: row.sectionName,
-    yearLevel: row.yearLevel,
-    subjectName: row.subjectName,
-    branchTitle: row.branch?.title ?? null,
-    teacherName: getEmployeeFullName(row.teacher.employee),
-    spreadsheetLinked: Boolean(row.spreadsheetUrl),
-  };
-}
 export async function getStudentClasses() {
   const student = await getCurrentStudent();
   if (!student) return [];
   const rows = await prisma.class.findMany({
     where: studentClassMembershipWhere(student.id),
-    select: { ...studentClassSelection, ...classStudentPreviewSelection },
+    select: { ...classListSelection, teacher: studentClassSelection.teacher },
     orderBy: classListOrderBy,
   });
-  return rows.map((row) => ({
-    ...classroomMetadata(row),
-    studentPreviews: serializeClassStudentPreviews(row.students),
-    studentCount: row._count.students,
+  return rows.sort(compareClassRecords).map((row) => ({
+    ...classListItem(row),
+    teacherName: getEmployeeFullName(row.teacher.employee),
   }));
 }
 export type StudentClassGrades =
@@ -269,7 +215,8 @@ export async function getStudentClass(classId: string) {
   if (!entry || !report.student) return null;
   const { row, result } = entry;
   return {
-    ...classroomMetadata(row),
+    ...classSummary(row),
+    teacherName: getEmployeeFullName(row.teacher.employee),
     student: {
       name: formatStudentName(report.student),
       studentNumber: report.student.studentNumber,

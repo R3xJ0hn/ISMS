@@ -1,3 +1,4 @@
+import { PublicPageHeader } from "@/components/public/page-header";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
@@ -24,14 +25,9 @@ export default async function AboutPage() {
 
   return (
     <>
-      <section className="relative overflow-hidden bg-primary text-white">
-        <div aria-hidden="true" className="pointer-events-none absolute -right-24 -top-24 size-80 rounded-full border-48 border-white/5" />
-        <div className="relative mx-auto max-w-7xl px-5 py-12 sm:px-6 sm:py-16 lg:px-8">
-          <p className="text-sm font-semibold uppercase tracking-widest text-accent">About our school</p>
-          <h1 className="mt-3 max-w-4xl text-4xl font-black tracking-tight [overflow-wrap:anywhere] sm:text-5xl lg:text-6xl">{settings.aboutTitle || "About Us"}</h1>
-          <p className="mt-5 text-base text-white/85 sm:text-lg">{SCHOOL.name}</p>
-        </div>
-      </section>
+      <PublicPageHeader label="About our school" title={settings.aboutTitle || "About Us"}>
+        <p className="mt-5 text-base text-white/85 sm:text-lg">{SCHOOL.name}</p>
+      </PublicPageHeader>
 
       <section aria-labelledby="school-overview-heading" className="mx-auto grid max-w-7xl items-start gap-8 px-5 py-12 sm:px-6 sm:py-16 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-12 lg:px-8">
         <div className="min-w-0">

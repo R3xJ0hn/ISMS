@@ -1,3 +1,4 @@
+import { PublicPageHeader } from "@/components/public/page-header";
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
@@ -39,15 +40,10 @@ export default async function ContactPage() {
 
   return (
     <>
-      <section className="relative overflow-hidden bg-primary text-white">
-        <div aria-hidden="true" className="pointer-events-none absolute -right-24 -top-24 size-80 rounded-full border-48 border-white/5" />
-        <div className="relative mx-auto max-w-7xl px-5 py-12 sm:px-6 sm:py-16 lg:px-8">
-          <p className="text-sm font-semibold uppercase tracking-widest text-accent">Contact our school</p>
-          <h1 className="mt-3 text-4xl font-black tracking-tight sm:text-5xl lg:text-6xl">We&apos;re here to help</h1>
-          {settings.contactIntro && <p className="mt-5 max-w-3xl whitespace-pre-line text-base leading-7 text-white/85 [overflow-wrap:anywhere] sm:text-lg">{settings.contactIntro}</p>}
-          <Link href="/branches" className="mt-7 inline-flex min-h-11 items-center gap-2 rounded-lg border border-white/40 px-5 py-3 text-sm font-semibold transition hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">Find your branch<ArrowRight size={16} aria-hidden="true" /></Link>
-        </div>
-      </section>
+      <PublicPageHeader label="Contact our school" title="We&apos;re here to help">
+        {settings.contactIntro && <p className="mt-5 max-w-3xl whitespace-pre-line text-base leading-7 text-white/85 [overflow-wrap:anywhere] sm:text-lg">{settings.contactIntro}</p>}
+        <Link href="/branches" className="mt-7 inline-flex min-h-11 items-center gap-2 rounded-lg border border-white/40 px-5 py-3 text-sm font-semibold transition hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">Find your branch<ArrowRight size={16} aria-hidden="true" /></Link>
+      </PublicPageHeader>
 
       <section aria-label="School contact information" className="bg-gray-50">
         <div className="mx-auto max-w-7xl px-5 py-12 sm:px-6 sm:py-16 lg:px-8">

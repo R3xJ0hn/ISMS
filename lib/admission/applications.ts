@@ -1,5 +1,5 @@
 import type { VerifyCurrentStudentInput, VerifyCurrentStudentResult, AdmissionSubmissionResult } from "@/lib/types/admission";
-import { normalizeStudentField, studentSubmissionFields, type StudentUpdateField } from "./student-fields";
+import { EXISTING_STUDENT, NEW_STUDENT, profileFieldBySubmissionField, lastSchoolFieldsFromRecord, normalizeStudentField, studentSubmissionFields, type StudentUpdateField } from "./student-fields";
 import { randomUUID } from "node:crypto";
 
 import {
@@ -14,15 +14,13 @@ import {
 } from "@/lib/admission/submission-store";
 import { sendStudentUpdateLinkEmail } from "@/lib/admission/student-update-email";
 import { createStudentUpdateUrl } from "@/lib/admission/student-update";
-import { parseDateRange } from "@/lib/utils";
 import { parseDateInput, validateEmail, validatePhone, validateSchoolYear } from "@/lib/validation";
-import { EXISTING_STUDENT, NEW_STUDENT } from "./constants";
 import { formatAcademicLevel, getAcademicLevelOption, isAcademicLevelAllowedForProgram } from "@/lib/academic-levels";
 import { prisma } from "@/lib/prisma";
-import { addressSelect } from "./records";
+import { lastSchoolSelect } from "./records";
 import { LastSchoolSelectionError } from "./last-school-store";
 import { AdmissionAlreadyExistsError } from "./identity";
-import { capitalizeInputText, formatStudentName, normalizeEmail, normalizeName, normalizeText, sanitizeInputText, enumIncludes } from "@/lib/utils";
+import { parseDateRange, parseRecordId, capitalizeInputText, formatStudentName, normalizeEmail, normalizeName, normalizeText, sanitizeInputText, enumIncludes } from "@/lib/utils";
 
 const MISSING_FIELDS_MESSAGE =
   "Complete all verification fields before checking the record.";
@@ -81,12 +79,7 @@ const allowedSubmissionFields = [
   "academic_level_label",
   "last_school_record_id",
   ...Object.values(studentSubmissionFields),
-  "current_student_number",
-  "current_student_email",
-  "current_student_first_name",
-  "current_student_last_name",
-  "current_student_birth_date",
-  "current_student_record_id",
+  ...existingStudentRequiredFields,
   "current_student_verified_name",
   "current_student_verified_program",
   "current_student_verified_branch",
@@ -132,9 +125,6 @@ const fieldLabels: Record<string, string> = {
 
 function normalizeForm(form: Record<string, unknown>) {
   const normalized: Record<string, string> = {};
-  const profileFieldBySubmissionField = new Map<string, StudentUpdateField>(
-    Object.entries(studentSubmissionFields).map(([field, submissionField]) => [submissionField, field as StudentUpdateField])
-  );
   const capitalizedFields = new Set([
     "current_student_first_name", "current_student_last_name", "current_student_verified_name",
     "current_student_verified_program", "current_student_verified_branch",
@@ -183,9 +173,7 @@ function firstInvalidField(
 }
 
 function parseAdmissionId(value: string) {
-  if (!/^\d{1,19}$/.test(value)) return null;
-  const id = BigInt(value);
-  return id > 0n && id <= 9223372036854775807n ? id : null;
+  return parseRecordId(value, { maxDigits: 19 });
 }
 
 async function applyCanonicalLastSchoolSelection(form: Record<string, string>) {
@@ -194,26 +182,11 @@ async function applyCanonicalLastSchoolSelection(form: Record<string, string>) {
 
   const school = await prisma.lastSchool.findUnique({
     where: { id: recordId },
-    select: {
-      id: true, schoolName: true, schoolId: true, shortName: true, schoolType: true, verificationStatus: true,
-      address: { select: addressSelect },
-    },
+    select: { ...lastSchoolSelect, id: true },
   });
   if (school?.verificationStatus !== "verified" || !school.address) return null;
 
-  const schoolProfile = {
-    lastSchoolName: school.schoolName,
-    lastSchoolId: school.schoolId ?? "",
-    lastSchoolShortName: school.shortName ?? "",
-    lastSchoolType: school.schoolType,
-    lastSchoolHouseNumber: school.address.houseNumber ?? "",
-    lastSchoolSubdivision: school.address.subdivision ?? "",
-    lastSchoolStreet: school.address.street ?? "",
-    lastSchoolBarangay: school.address.barangay,
-    lastSchoolCity: school.address.city,
-    lastSchoolProvince: school.address.province,
-    lastSchoolPostalCode: school.address.postalCode ?? "",
-  };
+  const schoolProfile = lastSchoolFieldsFromRecord(school);
   const canonicalFields = Object.fromEntries(Object.entries(schoolProfile).map(([field, value]) => [
     studentSubmissionFields[field as StudentUpdateField],
     normalizeStudentField(field as StudentUpdateField, value),

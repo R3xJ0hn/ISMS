@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { usePortalFormFeedback } from "@/components/portal/toasts";
 import { subjectTextLimits, type SubjectFormState, type SubjectFormValues } from "@/lib/subjects/validation";
-import { createSubjectAction, updateSubjectAction } from "./actions";
+import { createSubjectAction, updateSubjectAction } from "@/app/portal/academic-actions";
 
 type SubjectFormProps = { mode: "create" } | { mode: "edit"; subjectId: string; values: SubjectFormValues };
 const initialState: SubjectFormState = { success: false, message: "" };

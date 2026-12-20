@@ -8,14 +8,13 @@ import { LastSchoolStep, type LastSchoolFieldName, type LastSchoolFormValues } f
 import { studentUpdateSections } from "@/app/(public)/admission/components/form-schema";
 import { Button } from "@/components/ui/button";
 import { usePortalFormFeedback } from "@/components/portal/toasts";
-import { normalizeStudentField, studentSubmissionFields, studentUpdateFields, type StudentUpdateField } from "@/lib/admission/student-fields";
+import { profileFieldBySubmissionField, toStudentSubmission, normalizeStudentField, studentSubmissionFields, studentUpdateFields, type StudentUpdateField } from "@/lib/admission/student-fields";
 import type { StudentAdmissionReviewRecord, StudentAdmissionReviewState } from "@/lib/admission/student-review";
 import { saveStudentAdmissionReviewAction } from "./actions";
 
 const initialState: StudentAdmissionReviewState = { success: false, message: "" };
 const readonlyFields = new Set<string>(["email", "lastSchoolId", "lastSchoolHouseNumber", "lastSchoolSubdivision"]);
 const profileFields: ReadonlySet<string> = new Set(studentUpdateFields);
-const submissionFields = new Map<string, StudentUpdateField>(studentUpdateFields.map((field) => [studentSubmissionFields[field], field]));
 const schoolFields = studentUpdateFields.filter((field) => field.startsWith("lastSchool") && !readonlyFields.has(field));
 const sections = studentUpdateSections.map((section) => ({
   ...section,
@@ -30,10 +29,10 @@ export default function StudentAdmissionReviewForm({ student }: { student: Stude
   ) as Record<StudentUpdateField, string>);
   const [selectedSchoolId, setSelectedSchoolId] = useState(student.lastSchoolRecordId ?? "");
   const formRef = usePortalFormFeedback(state, { returnTo: "/portal/classroom", refresh: true });
-  const schoolForm = {
-    ...Object.fromEntries(studentUpdateFields.map((field) => [studentSubmissionFields[field], profile[field]])),
+  const schoolForm: LastSchoolFormValues = {
+    ...toStudentSubmission(profile),
     last_school_record_id: selectedSchoolId,
-  } as LastSchoolFormValues;
+  };
 
   function changeField(field: StudentUpdateField, value: string) {
     setProfile((current) => ({ ...current, [field]: value }));
@@ -41,7 +40,7 @@ export default function StudentAdmissionReviewForm({ student }: { student: Stude
 
   function normalizeField(event: FocusEvent<HTMLElement>) {
     const control = event.target as HTMLInputElement | HTMLSelectElement;
-    const field = profileFields.has(control.name) ? control.name as StudentUpdateField : submissionFields.get(control.name);
+    const field = profileFields.has(control.name) ? control.name as StudentUpdateField : profileFieldBySubmissionField.get(control.name);
     if (!field || readonlyFields.has(field)) return;
     changeField(field, normalizeStudentField(field, control.value));
   }
@@ -51,7 +50,7 @@ export default function StudentAdmissionReviewForm({ student }: { student: Stude
       setSelectedSchoolId(value);
       return;
     }
-    const profileField = submissionFields.get(field);
+    const profileField = profileFieldBySubmissionField.get(field);
     if (profileField) changeField(profileField, value);
   }
 

@@ -1,3 +1,4 @@
+import { academicSelection } from "@/lib/academics/calendar";
 import type { Prisma } from "@/lib/generated/prisma/client";
 import { formatStudentName } from "@/lib/utils";
 
@@ -32,7 +33,7 @@ export function matchClassStudentProfiles(
 }
 
 // Class cards and tables need only a few display profiles, even with a large roster.
-export const classStudentPreviewSelection = {
+const classStudentPreviewSelection = {
   students: {
     take: classStudentPreviewLimit,
     orderBy: [
@@ -49,10 +50,56 @@ export const classStudentPreviewSelection = {
 
 type PreviewMembership = Prisma.ClassGetPayload<{ select: typeof classStudentPreviewSelection }>["students"][number];
 
-export function serializeClassStudentPreviews(students: readonly PreviewMembership[]): ClassStudentPreview[] {
+function serializeClassStudentPreviews(students: readonly PreviewMembership[]): ClassStudentPreview[] {
   return students.slice(0, classStudentPreviewLimit).map(({ student }) => ({
     id: student.id.toString(),
     name: formatStudentName(student),
     imageUrl: student.userImage,
   }));
+}
+
+export const classSummarySelection = {
+  id: true,
+  classCode: true,
+  status: true,
+  programId: true,
+  program: { select: { code: true, label: true } },
+  schoolYear: true,
+  ...academicSelection,
+  sectionName: true,
+  yearLevel: true,
+  subjectName: true,
+  spreadsheetUrl: true,
+  branch: { select: { title: true } },
+} as const satisfies Prisma.ClassSelect;
+
+/** Only expose display fields here. Class cards never receive the spreadsheet URL. */
+export function classSummary(row: Prisma.ClassGetPayload<{ select: typeof classSummarySelection }>) {
+  return {
+    id: String(row.id),
+    classCode: row.classCode,
+    status: row.status,
+    programId: row.programId ? String(row.programId) : null,
+    programCode: row.program?.code ?? null,
+    programLabel: row.program?.label ?? null,
+    schoolYear: row.schoolYear,
+    term: row.academicTerm.name,
+    termId: String(row.academicTermId),
+    termPosition: row.academicTerm.position,
+    sectionName: row.sectionName,
+    yearLevel: row.yearLevel,
+    subjectName: row.subjectName,
+    branchTitle: row.branch?.title ?? null,
+    spreadsheetLinked: Boolean(row.spreadsheetUrl),
+  };
+}
+
+export const classListSelection = { ...classSummarySelection, ...classStudentPreviewSelection };
+
+export function classListItem(row: Prisma.ClassGetPayload<{ select: typeof classListSelection }>) {
+  return {
+    ...classSummary(row),
+    studentPreviews: serializeClassStudentPreviews(row.students),
+    studentCount: row._count.students,
+  };
 }

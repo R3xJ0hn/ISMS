@@ -1,4 +1,4 @@
-import { capitalizeInputText, parseRecordId, readFormFields, readFormText } from "@/lib/utils";
+import { capitalizeInputText, enumIncludes, parseRecordId, readFormFields, readFormRecordIds, readFormText, readSingleFormValue } from "@/lib/utils";
 import { validateSchoolYear } from "@/lib/validation";
 import { getAcademicLevelOption } from "@/lib/academic-levels";
 import { ClassStatus, type AcademicLevel } from "@/lib/generated/prisma/enums";
@@ -45,15 +45,10 @@ export const parseClassId = parseRecordId;
 export function parseClassStatusForm(formData: FormData):
   | (ClassStatusFormState & { success: false })
   | { success: true; id: bigint; status: ClassStatus; expectedStatus: ClassStatus } {
-  const fields = ["classId", "status", "expectedStatus"] as const;
-  if (fields.some((field) => formData.getAll(field).length !== 1 || typeof formData.get(field) !== "string")) {
-    return { success: false, message: "Choose a valid class and status." };
-  }
-  const id = parseClassId(readFormText(formData, "classId"));
-  const status = readFormText(formData, "status");
-  const expectedStatus = readFormText(formData, "expectedStatus");
-  const isStatus = (value: string): value is ClassStatus => Object.values(ClassStatus).some((option) => option === value);
-  if (id === null || !isStatus(status) || !isStatus(expectedStatus)) {
+  const id = parseClassId(readSingleFormValue(formData, "classId").trim());
+  const status = readSingleFormValue(formData, "status").trim();
+  const expectedStatus = readSingleFormValue(formData, "expectedStatus").trim();
+  if (!id || !enumIncludes(ClassStatus, status) || !enumIncludes(ClassStatus, expectedStatus)) {
     return { success: false, message: "Choose a valid class and status." };
   }
   return { success: true, id, status, expectedStatus };
@@ -101,12 +96,9 @@ export function parseTeacherSpreadsheetForm(formData: FormData):
 export function parseTeacherSpreadsheetRemovalForm(formData: FormData):
   | (TeacherSpreadsheetRemovalFormState & { success: false })
   | { success: true; id: bigint; confirmation: string; expectedSpreadsheetUrl: string } {
-  const ids = formData.getAll("classId");
-  const confirmations = formData.getAll("confirmation");
-  const urls = formData.getAll("expectedSpreadsheetUrl");
-  const id = ids.length === 1 && typeof ids[0] === "string" ? parseClassId(ids[0]) : null;
-  const confirmation = confirmations.length === 1 && typeof confirmations[0] === "string" ? confirmations[0] : "";
-  const expectedSpreadsheetUrl = urls.length === 1 && typeof urls[0] === "string" ? normalizeSpreadsheetUrl(urls[0]) : null;
+  const id = parseClassId(readSingleFormValue(formData, "classId"));
+  const confirmation = readSingleFormValue(formData, "confirmation");
+  const expectedSpreadsheetUrl = normalizeSpreadsheetUrl(readSingleFormValue(formData, "expectedSpreadsheetUrl"));
   const fieldErrors: NonNullable<TeacherSpreadsheetRemovalFormState["fieldErrors"]> = {};
   if (id === null) fieldErrors.classId = "Choose a valid class.";
   if (!confirmation || confirmation.length > 128) fieldErrors.confirmation = "Type the confirmation exactly as shown.";
@@ -143,19 +135,10 @@ export function parseClassForm(
   const statusInput = readFormText(formData, "status");
   const status = statusEntries.length === 0
     ? mode === "create" ? ClassStatus.ongoing : undefined
-    : statusEntries.length === 1 && Object.values(ClassStatus).includes(statusInput as ClassStatus) ? statusInput as ClassStatus : undefined;
+    : statusEntries.length === 1 && enumIncludes(ClassStatus, statusInput) ? statusInput : undefined;
   if (statusEntries.length && !status) fieldErrors.status = "Select a valid class status.";
-  let studentIds: bigint[] | undefined;
-  if (formData.has("studentIds")) {
-    const entries = formData.getAll("studentIds");
-    const selected = entries.filter((entry) => entry !== "");
-    const parsed = entries.length > 1001 ? [] : selected.map((entry) => typeof entry === "string" ? parseClassId(entry) : null);
-    if (entries.length > 1001 || selected.length > 1000 || entries.length - selected.length > 1 || parsed.some((id) => id === null)) {
-      fieldErrors.studentIds = "Select valid saved students, up to 1,000 per class.";
-    } else {
-      studentIds = [...new Set(parsed as bigint[])];
-    }
-  }
+  const studentIds = formData.has("studentIds") ? readFormRecordIds(formData, "studentIds", { maxIds: 1000 }) : undefined;
+  if (studentIds === null) fieldErrors.studentIds = "Select valid saved students, up to 1,000 per class.";
 
   if (mode === "edit" && id === null) fieldErrors.classId = "Choose a valid class.";
   if (teacherId === null) fieldErrors.teacherId = "Choose a saved teacher.";
@@ -167,12 +150,8 @@ export function parseClassForm(
   if (!validateSchoolYear(values.schoolYear)) {
     fieldErrors.schoolYear = "Select a valid school year.";
   }
-  for (const [field, label, maximum] of [
-    ["sectionName", "section name", 150],
-  ] as const) {
-    if (!values[field] || values[field].length > maximum || /[\u0000-\u001f\u007f]/.test(values[field])) {
-      fieldErrors[field] = `Enter the ${label} using up to ${maximum} characters.`;
-    }
+  if (!values.sectionName || values.sectionName.length > 150 || /[\u0000-\u001f\u007f]/.test(values.sectionName)) {
+    fieldErrors.sectionName = "Enter the section name using up to 150 characters.";
   }
   if (Object.keys(fieldErrors).length || teacherId === null || branchId === null || programId === null || subjectId === null || !yearLevel || !term) {
     return { success: false, message: "Check the highlighted fields.", fieldErrors };
@@ -181,7 +160,7 @@ export function parseClassForm(
   return {
     success: true,
     ...(id !== null ? { id } : {}),
-    ...(studentIds !== undefined ? { studentIds } : {}),
+    ...(studentIds ? { studentIds } : {}),
     data: {
       schoolYear: values.schoolYear.replace(/\s*-\s*/g, "-"),
       academicTermId: term,

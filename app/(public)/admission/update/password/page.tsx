@@ -3,7 +3,7 @@ import { UnavailableLink } from "@/components/auth/unavailable-link";
 
 import { getStudentUpdatePasswordRecord } from "@/lib/admission/student-password-reset";
 
-import SetStudentPasswordForm from "./set-student-password-form";
+import { SetStudentPasswordForm } from "@/components/auth/password-setup-form";
 
 export const metadata: Metadata = {
   title: "Set Portal Password | ISMS Application",

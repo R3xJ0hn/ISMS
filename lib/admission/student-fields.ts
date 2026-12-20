@@ -3,6 +3,9 @@ import { capitalizeInputText, normalizeEmail, nullableInputText, optionalText, s
 import { parseDateInput, validateEmail, validatePhone } from "@/lib/validation";
 import type { LastSchoolIdentity } from "./last-school-identity";
 
+export const NEW_STUDENT = "New Student";
+export const EXISTING_STUDENT = "Existing Student";
+
 // The public application uses snake case; record edit forms use these camel case keys.
 export const studentSubmissionFields = {
   firstName: "student_first_name",
@@ -52,13 +55,29 @@ export type StudentUpdateField = keyof typeof studentSubmissionFields;
 export type StudentSubmissionProfile = Record<(typeof studentSubmissionFields)[StudentUpdateField], string>;
 export const studentUpdateFields = Object.keys(studentSubmissionFields) as readonly StudentUpdateField[];
 
+export const profileFieldBySubmissionField: ReadonlyMap<string, StudentUpdateField> = new Map(
+  studentUpdateFields.map((field) => [studentSubmissionFields[field], field]),
+);
+
+export function toStudentSubmission(profile: Record<StudentUpdateField, string>): StudentSubmissionProfile {
+  return Object.fromEntries(studentUpdateFields.map((field) => [studentSubmissionFields[field], profile[field]])) as StudentSubmissionProfile;
+}
+
 /** Copy the saved institution without changing this student's attendance history. */
-export function lastSchoolFieldsFromRecord(school: LastSchoolIdentity) {
+export function lastSchoolFieldsFromRecord(school?: LastSchoolIdentity | null) {
+  const address = school?.address;
   return {
-    lastSchoolName: school.schoolName, lastSchoolId: school.schoolId ?? "", lastSchoolShortName: school.shortName ?? "", lastSchoolType: school.schoolType,
-    lastSchoolHouseNumber: school.address?.houseNumber ?? "", lastSchoolSubdivision: school.address?.subdivision ?? "",
-    lastSchoolStreet: school.address?.street ?? "", lastSchoolBarangay: school.address?.barangay ?? "", lastSchoolCity: school.address?.city ?? "",
-    lastSchoolProvince: school.address?.province ?? "", lastSchoolPostalCode: school.address?.postalCode ?? "",
+    lastSchoolName: school?.schoolName ?? "",
+    lastSchoolId: school?.schoolId ?? "",
+    lastSchoolShortName: school?.shortName ?? "",
+    lastSchoolType: school?.schoolType ?? "",
+    lastSchoolHouseNumber: address?.houseNumber ?? "",
+    lastSchoolSubdivision: address?.subdivision ?? "",
+    lastSchoolStreet: address?.street ?? "",
+    lastSchoolBarangay: address?.barangay ?? "",
+    lastSchoolCity: address?.city ?? "",
+    lastSchoolProvince: address?.province ?? "",
+    lastSchoolPostalCode: address?.postalCode ?? "",
   };
 }
 const nullableFields = ["gender", "civilStatus", "citizenship", "birthplace", "phone"] as const;
@@ -82,14 +101,14 @@ export function isCapitalizedStudentField(field: string): field is StudentUpdate
 
 /** Human-readable fields use capitalized words; enum, contact, date and identifier values retain their format. */
 export function normalizeStudentField(field: StudentUpdateField, value: unknown) {
-  if (field === "email") return normalizeEmail(sanitizeInputText(value));
+  if (field === "email") return normalizeEmail(typeof value === "string" ? value : "");
   if (field === "suffix" || field === "guardianSuffix") return capitalizeInputText(nullableInputText(value) ?? "");
   return capitalizedFields.has(field) ? capitalizeInputText(value) : sanitizeInputText(value);
 }
 
 export function studentProfileFromSubmission(form: Record<string, string>) {
-  return Object.fromEntries(Object.entries(studentSubmissionFields).map(
-    ([field, submissionField]) => [field, normalizeStudentField(field as StudentUpdateField, form[submissionField])]
+  return Object.fromEntries(studentUpdateFields.map(
+    (field) => [field, normalizeStudentField(field, form[studentSubmissionFields[field]])]
   )) as Record<StudentUpdateField, string>;
 }
 

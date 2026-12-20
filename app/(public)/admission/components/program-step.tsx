@@ -38,10 +38,6 @@ type ProgramOptions = {
   status: "success" | "error";
 };
 
-const programTypeOrder = new Map(
-  ["Bachelor", "SeniorHigh", "Associate"].map((value, index) => [value, index])
-);
-
 export default function ProgramStep({ form, onChange }: ProgramStepProps) {
   const [options, setOptions] = React.useState<ProgramOptions | null>(null);
   const currentOptions = options?.branchId === form.branch_id ? options : null;
@@ -51,12 +47,7 @@ export default function ProgramStep({ form, onChange }: ProgramStepProps) {
   const resetDependentFields = React.useEffectEvent(() => {
     onChange("branch_code", "");
     onChange("branch_title", "");
-    onChange("program_type", "");
-    onChange("program_id", "");
-    onChange("program_code", "");
-    onChange("program_label", "");
-    onChange("academic_level", "");
-    onChange("academic_level_label", "");
+    clearProgramSelection();
   });
   const updateBranchMetadata = React.useEffectEvent(
     (nextBranch: AdmissionBranchSummary | null) => {
@@ -104,30 +95,10 @@ export default function ProgramStep({ form, onChange }: ProgramStepProps) {
     };
   }, [form.branch_id]);
 
-  const availableProgramTypes = React.useMemo(
-    () =>
-      Array.from(new Set(programs.map((program) => program.programType)))
-        .toSorted(
-          (left, right) =>
-            (programTypeOrder.get(left) ?? Number.MAX_SAFE_INTEGER) -
-            (programTypeOrder.get(right) ?? Number.MAX_SAFE_INTEGER)
-        )
-        .map((programType) => ({
-          value: programType,
-          label: formatProgramType(programType),
-        })),
-    [programs]
-  );
-
-  const filteredPrograms = React.useMemo(
-    () =>
-      programs
-        .filter((program) =>
-          form.program_type ? program.programType === form.program_type : false
-        )
-        .toSorted((left, right) => left.label.localeCompare(right.label)),
-    [form.program_type, programs]
-  );
+  // The catalog already orders programs by type and then by label.
+  const availableProgramTypes = [...new Set(programs.map((program) => program.programType))]
+    .map((value) => ({ value, label: formatProgramType(value) }));
+  const filteredPrograms = programs.filter((program) => program.programType === form.program_type);
 
   const selectedProgram = React.useMemo(
     () => programs.find((program) => program.id === form.program_id),

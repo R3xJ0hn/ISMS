@@ -6,6 +6,7 @@ import { isAdminRole, requireSession } from "@/lib/auth";
 import { UserRole } from "@/lib/generated/prisma/enums";
 import { formatRoleLabel, getDeviceLabel, formatDateTime} from "@/lib/utils";
 import { prisma } from "@/lib/prisma";
+import { PortalPageHeader } from "@/components/portal/page-header";
 
 const PAGE_SIZE = 100;
 
@@ -43,26 +44,13 @@ export default async function LoginHistoryPage() {
 
   return (
     <main className="flex flex-1 flex-col gap-6 p-4 md:p-6">
-      <div className="flex flex-col gap-2">
-        <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
-          <ShieldCheck className="size-4" />
-          Access records
+      <PortalPageHeader label={<span className="inline-flex items-center gap-2"><ShieldCheck aria-hidden="true" className="size-4" />Access records</span>}
+        title="Login History" description="Latest successful portal sign-ins.">
+        <div className="flex w-fit items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-muted-foreground">
+          <Clock aria-hidden="true" className="size-4" />
+          Last {PAGE_SIZE} entries
         </div>
-        <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-normal text-foreground">
-              Login History
-            </h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Latest successful portal sign-ins.
-            </p>
-          </div>
-          <div className="flex w-fit items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-muted-foreground">
-            <Clock className="size-4" />
-            Last {PAGE_SIZE} entries
-          </div>
-        </div>
-      </div>
+      </PortalPageHeader>
 
       <section className="overflow-hidden rounded-lg border border-border bg-card">
         <div className="grid grid-cols-1 border-b border-border bg-muted/40 px-4 py-3 text-xs font-medium uppercase text-muted-foreground md:grid-cols-[1.25fr_0.75fr_1fr_1fr_1.1fr]">

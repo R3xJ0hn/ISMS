@@ -1,23 +1,46 @@
-import { parseRecordId, formatDateTime } from "@/lib/utils";
+import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
+import { firstQueryValue, parseRecordId, formatDateTime, sanitizeInputText } from "@/lib/utils";
 import { AddAdmittedStudentModal, BulkAdmitStudentsModal } from "@/app/portal/admission/admitted-student-form";
 import { AdmissionsTable } from "./admissions-table";
 import { PortalCount, PortalPageHeader } from "@/components/portal/page-header";
 import { requireAdmin } from "@/lib/auth";
-import { getAdmissionLastSchools } from "@/lib/admission/last-school-catalog";
+import { getAdmissionLastSchools } from "@/lib/admission/catalog";
 
 import { ApplicationStatus } from "@/lib/generated/prisma/enums";
 import { getPortalAdmissionOptions } from "@/lib/portal/admission-options";
 import { prisma } from "@/lib/prisma";
+import { visibleClassTeacherWhere } from "@/lib/teachers/records";
+import { Button } from "@/components/ui/button";
 
 type AdmissionPageProps = {
-  searchParams?: Promise<{ branchId?: string | string[] }>;
+  searchParams?: Promise<{
+    branchId?: string | string[];
+    classId?: string | string[];
+    sheetStudentNumber?: string | string[];
+    sheetStudentName?: string | string[];
+    openAddStudent?: string | string[];
+  }>;
 };
 
 export default async function AdmissionPage({ searchParams }: AdmissionPageProps) {
-  await requireAdmin();
+  const session = await requireAdmin();
 
-  const branchId = (await searchParams)?.branchId;
-  const selectedBranchId = parseRecordId((Array.isArray(branchId) ? branchId[0] : branchId) ?? "");
+  const query = await searchParams;
+  const selectedBranchId = parseRecordId(firstQueryValue(query?.branchId));
+  const classId = session.role === "superAdmin" && firstQueryValue(query?.openAddStudent) === "1"
+    ? parseRecordId(firstQueryValue(query?.classId), { canonical: true, maxDigits: 19 }) : null;
+  const sourceClass = classId === null ? null : await prisma.class.findFirst({
+    where: { id: classId, teacher: visibleClassTeacherWhere },
+    select: { id: true, classCode: true, branchId: true, programId: true, yearLevel: true },
+  });
+  const sheetStudentNumber = sourceClass ? sanitizeInputText(firstQueryValue(query?.sheetStudentNumber)).slice(0, 100) : "";
+  const sheetStudentName = sourceClass ? sanitizeInputText(firstQueryValue(query?.sheetStudentName)).slice(0, 240) : "";
+  const spreadsheetContext = sourceClass ? { classId: sourceClass.id.toString(), classCode: sourceClass.classCode, studentName: sheetStudentName } : undefined;
+  const defaults = sourceClass ? {
+    studentNumber: sheetStudentNumber, applicantType: "existing" as const,
+    branchId: sourceClass.branchId?.toString() ?? "", programId: sourceClass.programId?.toString() ?? "", academicLevel: sourceClass.yearLevel,
+  } : undefined;
   const [admittedStudents, options, lastSchools] = await Promise.all([
     prisma.admissionApplication.findMany({
       where: {
@@ -46,6 +69,7 @@ export default async function AdmissionPage({ searchParams }: AdmissionPageProps
 
   return (
     <main className="flex flex-1 flex-col gap-6 p-4 md:p-6">
+      {spreadsheetContext && <Button asChild variant="outline" className="w-fit"><Link href={`/portal/classes/${spreadsheetContext.classId}?tab=cross-match`}><ArrowLeft aria-hidden="true" />Back to {spreadsheetContext.classCode} cross-match</Link></Button>}
       <PortalPageHeader
         label="Admission"
         title="Admitted Students"
@@ -54,7 +78,9 @@ export default async function AdmissionPage({ searchParams }: AdmissionPageProps
         <div className="flex flex-wrap items-center gap-2">
           <PortalCount count={admittedStudents.length} label="applications" />
           <BulkAdmitStudentsModal options={options} />
-          <AddAdmittedStudentModal options={options} lastSchools={lastSchools.schools} lastSchoolsError={lastSchools.error} />
+          <AddAdmittedStudentModal key={spreadsheetContext ? `${spreadsheetContext.classId}:${sheetStudentNumber}` : "add-student"}
+            options={options} lastSchools={lastSchools.schools} lastSchoolsError={lastSchools.error}
+            defaults={defaults} openInitially={Boolean(spreadsheetContext)} spreadsheetContext={spreadsheetContext} />
         </div>
       </PortalPageHeader>
 

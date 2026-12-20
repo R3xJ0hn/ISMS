@@ -1,4 +1,4 @@
-import { studentProfileFromRecord, studentUpdateSelect, type StudentUpdateQueryResult } from "@/lib/admission/records";
+import { guardianLinkSelect, latestApplication as latestApplicationQuery, studentProfileFromRecord, studentUpdateSelect, type StudentUpdateQueryResult } from "@/lib/admission/records";
 import { parseDateInput, validateEmail } from "@/lib/validation";
 import { addressDataFromProfile, firstInvalidStudentUpdateField, guardianDataFromProfile, normalizeStudentUpdateInput, studentDataFromProfile, type UpdateStudentRecordInput } from "./student-fields";
 import { resolveLastSchool, runLastSchoolTransaction } from "./last-school-store";
@@ -289,17 +289,9 @@ export async function updateStudentRecordFromToken(
           id: true,
           email: true,
           addressId: true,
-          guardians: {
-            orderBy: [{ isPrimary: "desc" }, { createdAt: "desc" }],
-            take: 1,
-            select: {
-              id: true,
-              guardianId: true,
-            },
-          },
+          guardians: guardianLinkSelect,
           applications: {
-            orderBy: [{ submittedAt: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }, { id: "desc" }],
-            take: 1,
+            ...latestApplicationQuery,
             select: {
               id: true,
               applicationStatus: true,

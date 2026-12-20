@@ -11,6 +11,7 @@ export type DatabaseRosterStudent = {
   /** Structured names let the comparison ignore middle names without dropping given-name words. */
   firstName?: string;
   lastName?: string;
+  suffix?: string | null;
 };
 
 export type CrossMatchIssue =
@@ -40,16 +41,38 @@ export type ClassRosterComparison = {
   issueCount: number;
 };
 
-/** The INPUT roster concatenates these three fields as Last name, First name Middle name. */
-export function formatClassRosterName(student: { firstName: string; middleName?: string | null; lastName: string }) {
+/** A name mismatch can be reviewed during enrollment. Ambiguous identities must be resolved first. */
+export function canEnrollRosterRow(row: ClassRosterComparison["rows"][number]) {
+  return Boolean(row.databaseId) && !row.enrolled && row.issues.includes("not_enrolled") &&
+    row.issues.every((issue) => issue === "not_enrolled" || issue === "name_mismatch");
+}
+
+/** Match INPUT's surname-first layout while retaining the saved suffix for display. */
+export function formatClassRosterName(student: { firstName: string; middleName?: string | null; lastName: string; suffix?: string | null }) {
   const cleanPart = (value: string | null | undefined) => value?.trim().replace(/\s+/gu, " ") ?? "";
-  const lastName = cleanPart(student.lastName);
+  const surname = cleanPart(student.lastName);
+  const suffix = cleanPart(student.suffix);
+  const suffixAlreadyPresent = suffix && suffixKey(surname.split(/[\s,]+/u).at(-1) ?? "") === suffixKey(suffix);
+  const lastName = [surname, suffix && !/^n\/a$/iu.test(suffix) && !suffixAlreadyPresent ? suffix : ""].filter(Boolean).join(" ");
   const givenNames = [cleanPart(student.firstName), cleanPart(student.middleName)].filter(Boolean).join(" ");
   return [lastName, givenNames].filter(Boolean).join(", ");
 }
 
 function normalizedName(name: string) {
   return name.normalize("NFC").trim().replace(/\s+/gu, " ").replace(/\s*,\s*/gu, ", ").toLowerCase();
+}
+
+const recognizedSuffixes = new Set(["jr", "junior", "sr", "senior", "i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x"]);
+const suffixKey = (value: string) => value.toLowerCase().replace(/\./gu, "");
+
+function surnameWithoutSuffix(value: string) {
+  const match = /^(.*?)[\s,]+([^\s,]+)$/u.exec(value);
+  return match && recognizedSuffixes.has(suffixKey(match[2])) ? match[1].trim() : value;
+}
+
+function matchesGivenNames(value: string, firstName: string) {
+  // Keep every saved given-name word; only subsequent middle-name/suffix text is optional.
+  return value === firstName || value.startsWith(firstName) && /^[\s,]/u.test(value.slice(firstName.length));
 }
 
 function matchesStudentName(sheetName: string, student: DatabaseRosterStudent) {
@@ -62,11 +85,15 @@ function matchesStudentName(sheetName: string, student: DatabaseRosterStudent) {
   if (!firstName || !lastName) return false;
   const name = normalizedName(sheetName);
   const separator = name.indexOf(",");
-  if (separator === -1 || name.slice(0, separator).trim() !== lastName) return false;
+  if (separator === -1) return false;
+  const sheetSurname = name.slice(0, separator).trim();
+  // The structured surname stays authoritative: never discard one of its words.
+  if (sheetSurname !== lastName && surnameWithoutSuffix(sheetSurname) !== lastName) return false;
   const givenNames = name.slice(separator + 1).trim();
-  // The saved first name can contain several words. Only text after the whole
-  // first name is treated as an optional middle name; partial first names fail.
-  return givenNames === firstName || (givenNames.startsWith(firstName) && /^[\s,]/u.test(givenNames.slice(firstName.length)));
+  if (matchesGivenNames(givenNames, firstName)) return true;
+  // Some INPUT sheets place the suffix between surname and given names: Santos, Jr., Juan.
+  const leadingSuffix = /^([^\s,]+)[\s,]+(.+)$/u.exec(givenNames);
+  return Boolean(leadingSuffix && recognizedSuffixes.has(suffixKey(leadingSuffix[1])) && matchesGivenNames(leadingSuffix[2], firstName));
 }
 
 function compareText(first: string, second: string) {

@@ -1,11 +1,11 @@
-import { addressSelect, admittedStudentInclude, serializeAdmittedStudent } from "./records";
+import { guardianLinkSelect, lastSchoolSelect } from "./records";
 import { randomUUID } from "node:crypto";
 
 import { revalidatePath } from "next/cache";
 import * as XLSX from "xlsx";
 
 import { getAcademicLevelOption, isAcademicLevelAllowedForProgram } from "@/lib/academic-levels";
-import { getCurrentSession, isAdminRole, requireAdmin } from "@/lib/auth";
+import { requireAdmin } from "@/lib/auth";
 import {
   ApplicantType,
   ApplicationStatus,
@@ -97,6 +97,20 @@ function getAdminProgramSelection(branchId: bigint, programId: bigint) {
     prisma.branch.findUnique({ where: { id: branchId }, select: { id: true } }),
     prisma.program.findUnique({ where: { id: programId }, select: { id: true, programType: true } }),
   ]);
+}
+
+async function validateProgramSelection(
+  branchId: bigint,
+  programId: bigint,
+  level: ReturnType<typeof getAcademicLevelOption>,
+  missingMessage = "Select a valid branch, program, and academic level.",
+) {
+  const [branch, program] = await getAdminProgramSelection(branchId, programId);
+  if (!branch || !program) return { success: false as const, message: missingMessage };
+  if (level && !isAcademicLevelAllowedForProgram(program.programType, level.value)) {
+    return { success: false as const, message: "Select an academic level that matches the program type." };
+  }
+  return { success: true as const, branch, program };
 }
 
 function readRowText(row: unknown[], columnIndex: number | undefined) {
@@ -193,6 +207,16 @@ function getStudentUniqueConstraintMessage(error: unknown) {
   return "A student with that student number or email already exists.";
 }
 
+function studentSaveFailure(error: unknown, action: "add" | "update") {
+  if (error instanceof StudentAccountEditError || error instanceof ProfileIdentityError) {
+    return { success: false as const, message: error.message };
+  }
+  const message = getStudentUniqueConstraintMessage(error);
+  if (message) return { success: false as const, message };
+  console.error(`Failed to ${action} admitted student.`, error);
+  return { success: false as const, message: `We could not ${action} the student right now.` };
+}
+
 function parseGender(value: string) {
   const normalized = value.trim().toLowerCase();
 
@@ -214,10 +238,7 @@ function findColumn(headers: string[], aliases: string[]) {
 async function requireVerifiedAdmissionSchool(client: Pick<Prisma.TransactionClient, "lastSchool">, id: bigint) {
   const school = await client.lastSchool.findUnique({
     where: { id },
-    select: {
-      id: true, schoolName: true, schoolId: true, shortName: true, schoolType: true, verificationStatus: true,
-      address: { select: addressSelect },
-    },
+    select: { ...lastSchoolSelect, id: true },
   });
   if (!school || school.verificationStatus !== "verified" || !hasCompleteLastSchoolIdentity(school)) {
     throw new StudentAccountEditError("This saved school is unavailable. Select a verified school and try again.");
@@ -281,22 +302,10 @@ export async function addAdmittedStudentAction(
     };
   }
 
-  const [branch, program] = await getAdminProgramSelection(branchId, programId);
-
-  if (!branch || !program) {
-    return {
-      success: false,
-      message:
-        "Set up at least one branch and program before adding admitted students.",
-    };
-  }
-
-  if (!isAcademicLevelAllowedForProgram(program.programType, academicLevel.value)) {
-    return {
-      success: false,
-      message: "Select an academic level that matches the program type.",
-    };
-  }
+  const selection = await validateProgramSelection(branchId, programId, academicLevel,
+    "Set up at least one branch and program before adding admitted students.");
+  if (!selection.success) return selection;
+  const { branch, program } = selection;
 
   if (selectedSchoolId !== null) {
     try {
@@ -359,22 +368,7 @@ export async function addAdmittedStudentAction(
     });
   } catch (error) {
     await cleanupProfileImage(image.change);
-    if (error instanceof StudentAccountEditError || error instanceof ProfileIdentityError) return { success: false, message: error.message };
-    const message = getStudentUniqueConstraintMessage(error);
-
-    if (message) {
-      return {
-        success: false,
-        message,
-      };
-    }
-
-    console.error("Failed to add admitted student:", error);
-
-    return {
-      success: false,
-      message: "We could not add the student right now.",
-    };
+    return studentSaveFailure(error, "add");
   }
 
   revalidatePath("/portal/admission");
@@ -426,21 +420,9 @@ export async function bulkAdmitStudentsAction(
     };
   }
 
-  const [branch, program] = await getAdminProgramSelection(branchId, programId);
-
-  if (!branch || !program) {
-    return {
-      success: false,
-      message: "Select a valid branch, program, and academic level.",
-    };
-  }
-
-  if (!isAcademicLevelAllowedForProgram(program.programType, academicLevel.value)) {
-    return {
-      success: false,
-      message: "Select an academic level that matches the program type.",
-    };
-  }
+  const selection = await validateProgramSelection(branchId, programId, academicLevel);
+  if (!selection.success) return selection;
+  const { branch, program } = selection;
 
   if (file.size > MAX_FILE_SIZE_BYTES) {
     return {
@@ -830,7 +812,7 @@ async function saveStudentDetails(
     try {
       const school = await prisma.lastSchool.findUnique({
         where: { id: selectedSchoolId },
-        select: { schoolName: true, schoolId: true, shortName: true, schoolType: true, verificationStatus: true, address: { select: addressSelect } },
+        select: lastSchoolSelect,
       });
       if (!school || school.verificationStatus !== "verified" || !hasCompleteLastSchoolIdentity(school)) {
         return { success: false, message: "This saved school is unavailable. Reload the page and select a verified school." };
@@ -908,22 +890,9 @@ async function saveStudentDetails(
     };
   }
 
-  const selection = branchId && programId ? await getAdminProgramSelection(branchId, programId) : null;
-  const [branch, program] = selection ?? [null, null];
-
-  if (selection && (!branch || !program)) {
-    return {
-      success: false,
-      message: "Select a valid branch, program, and academic level.",
-    };
-  }
-
-  if (program && academicLevel && !isAcademicLevelAllowedForProgram(program.programType, academicLevel.value)) {
-    return {
-      success: false,
-      message: "Select an academic level that matches the program type.",
-    };
-  }
+  const selection = branchId && programId ? await validateProgramSelection(branchId, programId, academicLevel) : null;
+  if (selection && !selection.success) return selection;
+  const { branch, program } = selection ?? {};
 
   let accountEmailChanged = false;
   let expectedPhotoAccount: UserIdentity | null = null;
@@ -964,14 +933,7 @@ async function saveStudentDetails(
           email: true,
           userImage: true,
           addressId: true,
-          guardians: {
-            orderBy: [{ isPrimary: "desc" }, { createdAt: "desc" }],
-            take: 1,
-            select: {
-              id: true,
-              guardianId: true,
-            },
-          },
+          guardians: guardianLinkSelect,
         },
       });
 
@@ -1104,22 +1066,7 @@ async function saveStudentDetails(
   } catch (error) {
     await cleanupProfileImage(image.change);
     if (selectedSchoolInput && error instanceof Error && error.name === "LastSchoolSelectionError") return { success: false, message: "The selected school changed. Reload the page and select it again." };
-    if (error instanceof StudentAccountEditError || error instanceof ProfileIdentityError) return { success: false, message: error.message };
-    const message = getStudentUniqueConstraintMessage(error);
-
-    if (message) {
-      return {
-        success: false,
-        message,
-      };
-    }
-
-    console.error("Failed to edit admitted student:", error);
-
-    return {
-      success: false,
-      message: "We could not update the student right now.",
-    };
+    return studentSaveFailure(error, "update");
   }
 
   revalidatePath("/portal/admission");
@@ -1141,40 +1088,4 @@ async function saveStudentDetails(
       ? `${savedMessage} The student must sign in with the new email and verify it before using the portal.`
       : savedMessage,
   };
-}
-
-export async function getManagedStudentApplication(applicationId: string) {
-  await requireAdmin();
-  const id = parseRecordId(applicationId);
-  if (!id) return null;
-
-  return prisma.admissionApplication.findFirst({
-    where: { id, applicationStatus: ApplicationStatus.approved },
-    include: admittedStudentInclude,
-  });
-}
-
-export async function getAdmittedStudentDetails(applicationId: string) {
-  const session = await getCurrentSession();
-
-  if (
-    !session ||
-    !session.emailVerified ||
-    !isAdminRole(session.role)
-  ) {
-    return null;
-  }
-
-  if (!/^\d+$/.test(applicationId)) {
-    return null;
-  }
-
-  const application = await prisma.admissionApplication.findUnique({
-    where: {
-      id: BigInt(applicationId),
-    },
-    include: admittedStudentInclude,
-  });
-
-  return application ? serializeAdmittedStudent(application) : null;
 }

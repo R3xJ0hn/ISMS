@@ -2,16 +2,16 @@
 
 import Link from "next/link";
 import { useId, useState } from "react";
-import { ArrowRight, BookOpen, Building2, CalendarDays, ChevronDown, Search, SlidersHorizontal, Users, X } from "lucide-react";
+import { ArrowRight, BookOpen, Building2, CalendarDays, ChevronDown, SlidersHorizontal, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SearchField } from "@/components/portal/search-field";
 import { StudentThumbnails } from "@/components/portal/student-thumbnails";
-import { academicLevelOptions, formatAcademicLevel, formatTerm, termOptions } from "@/lib/academic-levels";
-import { classTableGrouping } from "@/lib/classes/grouping";
+import { formatAcademicLevel, formatTerm, termOptions } from "@/lib/academic-levels";
+import { classFilterOptions, classTableGrouping, compareClassDetails } from "@/lib/classes/grouping";
 import { classStatusOptions, getClassStatusOption } from "@/lib/classes/presentation";
 import type { ClassStudentPreview } from "@/lib/classes/student-preview";
 import type { AcademicLevel, ClassStatus } from "@/lib/generated/prisma/enums";
-import { cn } from "@/lib/utils";
+import { cn, compareNaturalText } from "@/lib/utils";
 import { ClassCoverDecoration, classCoverTheme } from "./class-banner";
 
 export type ClassroomCardData = {
@@ -94,7 +94,6 @@ function ClassroomGroupHeader({ assignedClass, headingId, count }: { assignedCla
 }
 
 export function ClassroomClassGrid({ classes, role }: { classes: ClassroomCardData[]; role: "teacher" | "student" }) {
-  const searchId = useId();
   const yearId = useId();
   const termId = useId();
   const levelId = useId();
@@ -109,11 +108,10 @@ export function ClassroomClassGrid({ classes, role }: { classes: ClassroomCardDa
   const [program, setProgram] = useState("");
   const [status, setStatus] = useState("");
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
-  const schoolYears = [...new Set(classes.map((assignedClass) => assignedClass.schoolYear))].sort((a, b) => b.localeCompare(a));
-  const yearLevels = academicLevelOptions.filter((level) => classes.some((assignedClass) => assignedClass.yearLevel === level.value));
+  const { schoolYears, yearLevels } = classFilterOptions(classes);
   const hasUnassignedTerm = classes.some((assignedClass) => !assignedClass.term);
   const programs = [...new Map(classes.filter((assignedClass) => assignedClass.programId !== null).map((assignedClass) => [assignedClass.programId!, assignedClass.programCode ?? "Unnamed program"])).entries()]
-    .sort((left, right) => left[1].localeCompare(right[1], "en", { numeric: true, sensitivity: "base" }));
+    .sort((left, right) => compareNaturalText(left[1], right[1]));
   const hasUnassignedProgram = classes.some((assignedClass) => assignedClass.programId === null);
   const hasFilters = Boolean(query.trim() || schoolYear || term || yearLevel || program || status);
   const activeFilterCount = [schoolYear, term, yearLevel, program, status].filter(Boolean).length;
@@ -128,11 +126,8 @@ export function ClassroomClassGrid({ classes, role }: { classes: ClassroomCardDa
       assignedClass.branchTitle, assignedClass.teacherName, formatAcademicLevel(assignedClass.yearLevel), formatTerm(assignedClass.term)].filter(Boolean).join(" ").toLocaleLowerCase();
     return searchTerms.every((term) => searchable.includes(term));
   });
-  const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
-  const sortedClasses = [...filteredClasses].sort((left, right) => classTableGrouping.compare(left, right)
-    || classStatusOptions.findIndex((option) => option.value === left.status) - classStatusOptions.findIndex((option) => option.value === right.status)
-    || collator.compare(left.subjectName, right.subjectName) || collator.compare(left.sectionName, right.sectionName)
-    || collator.compare(left.classCode, right.classCode) || collator.compare(left.id, right.id));
+  const sortedClasses = filteredClasses.sort((left, right) =>
+    classTableGrouping.compare(left, right) || compareClassDetails(left, right));
   const groups = new Map<string, { classes: ClassroomCardData[] }>();
   for (const assignedClass of sortedClasses) {
     const key = classTableGrouping.key(assignedClass);
@@ -165,10 +160,8 @@ export function ClassroomClassGrid({ classes, role }: { classes: ClassroomCardDa
       <div className="sticky top-16 z-30 -mx-4 flex flex-col gap-3 border-b border-border bg-background px-4 py-3">
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative min-w-0 flex-1 md:min-w-56">
-            <label htmlFor={searchId} className="sr-only">Search my classes</label>
-            <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input id={searchId} role="searchbox" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search your classes..." className="h-10 rounded-lg bg-card pl-9 pr-10" />
-            {query && <Button type="button" variant="ghost" size="icon-sm" aria-label="Clear search" className="absolute right-1 top-1/2 -translate-y-1/2" onClick={() => setQuery("")}><X aria-hidden="true" /></Button>}
+            <SearchField label="Search my classes" placeholder="Search your classes..."
+              inputClassName="h-10 rounded-lg bg-card" value={query} onChange={setQuery} />
           </div>
           <Button type="button" variant="outline" className="h-10 shrink-0 rounded-lg bg-card md:hidden" aria-label="Toggle class filters"
             aria-expanded={mobileFiltersOpen} aria-controls={filterPanelId} onClick={() => setMobileFiltersOpen((open) => !open)}>

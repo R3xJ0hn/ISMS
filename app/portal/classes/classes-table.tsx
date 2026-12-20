@@ -7,8 +7,8 @@ import { Button } from "@/components/ui/button";
 import { usePortalToast } from "@/components/portal/toasts";
 import { InteractivePortalTable, type InteractiveTableColumn } from "@/components/portal/interactive-table";
 import { StudentThumbnails } from "@/components/portal/student-thumbnails";
-import { academicLevelOptions, formatAcademicLevel, formatTerm, termOptions } from "@/lib/academic-levels";
-import { classTableGrouping } from "@/lib/classes/grouping";
+import { formatAcademicLevel, formatTerm, termOptions } from "@/lib/academic-levels";
+import { classFilterOptions, classTableGrouping } from "@/lib/classes/grouping";
 import { classStatusOptions, getClassStatusOption } from "@/lib/classes/presentation";
 import type { ClassStudentPreview } from "@/lib/classes/student-preview";
 import type { AcademicLevel, ClassStatus } from "@/lib/generated/prisma/enums";
@@ -195,11 +195,11 @@ export function ClassesTable({ classes }: { classes: ClassTableRow[] }) {
     .sort((a, b) => a[1].localeCompare(b[1])).map(([value, label]) => ({ value, label }));
   const programs = [...new Map(classes.filter((row) => row.programId !== null).map((row) => [row.programId!, row.programLabel ?? "Unnamed program"])).entries()]
     .sort((a, b) => a[1].localeCompare(b[1])).map(([value, label]) => ({ value, label }));
-  const schoolYears = [...new Set(classes.map((row) => row.schoolYear))].sort((a, b) => b.localeCompare(a));
+  const { schoolYears, yearLevels } = classFilterOptions(classes);
   const controls = [
     { name: "branch", label: "Branch", all: "All branches", options: [...branches, ...(classes.some((row) => row.branchId === null) ? [{ value: "unassigned", label: "Branch not assigned" }] : [])] },
     { name: "schoolYear", label: "School year", all: "All school years", options: schoolYears.map((value) => ({ value, label: value })) },
-    { name: "yearLevel", label: "Year level", all: "All year levels", options: academicLevelOptions.filter((level) => classes.some((row) => row.yearLevel === level.value)) },
+    { name: "yearLevel", label: "Year level", all: "All year levels", options: yearLevels },
     { name: "program", label: "Program", all: "All programs", options: [...programs, ...(classes.some((row) => row.programId === null) ? [{ value: "unassigned", label: "Program not assigned" }] : [])] },
     { name: "term", label: "Term", all: "All terms", options: [...termOptions(classes), ...(classes.some((row) => row.term == null) ? [{ value: "unassigned", label: "Term not assigned" }] : [])] },
     { name: "status", label: "Status", all: "All statuses", options: classStatusOptions },
@@ -239,48 +239,58 @@ export function ClassesTable({ classes }: { classes: ClassTableRow[] }) {
 
   const renderStatus = (record: ClassTableRow) => <ClassStatusSelect record={record} saving={saving.has(record.id)} onChange={changeStatus} />;
 
-  const filterSelects = (mobile: boolean) => controls.map((control) => <div key={control.name} className={mobile ? "min-w-0 space-y-1.5" : "w-36 shrink-0"}>
-    <label htmlFor={`${filterId}-${mobile ? "mobile" : "desktop"}-${control.name}`} className={mobile ? "block text-xs font-medium text-muted-foreground" : "sr-only"}>{control.label}</label>
-    <select id={`${filterId}-${mobile ? "mobile" : "desktop"}-${control.name}`} aria-label={`Filter by ${control.label.toLowerCase()}`}
-      value={filters[control.name]} onChange={(event) => setFilters((current) => ({ ...current, [control.name]: event.target.value }))}
-      className="h-9 w-full min-w-0 rounded-md border border-input bg-background px-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
-      <option value="">{control.all}</option>
-      {control.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-    </select>
-  </div>);
+  const filterSelects = (mobile: boolean) => controls.map((control) => {
+    const selected = filters[control.name];
+    const selectedLabel = control.options.find((option) => option.value === selected)?.label ?? control.all;
+    const id = `${filterId}-${mobile ? "mobile" : "desktop"}-${control.name}`;
+    return <div key={control.name} className={mobile ? "relative min-w-0" : "relative w-36 shrink-0"}>
+      <label htmlFor={id} className={`pointer-events-none absolute left-3 top-1.5 z-10 text-[10px] font-medium leading-3 ${selected ? "text-violet-600" : "text-slate-500"}`}>{control.label}</label>
+      <select id={id} aria-label={`Filter by ${control.label.toLowerCase()}`} title={`${control.label}: ${selectedLabel}`}
+        value={selected} onChange={(event) => setFilters((current) => ({ ...current, [control.name]: event.target.value }))}
+        className={`h-11 w-full min-w-0 appearance-none truncate rounded-xl border pb-1 pl-3 pr-7 pt-4 text-xs font-medium outline-none transition-colors focus-visible:border-violet-400 focus-visible:ring-2 focus-visible:ring-violet-200 ${selected ? "border-violet-200 bg-violet-50/70 text-violet-900" : "border-slate-200 bg-white text-slate-700 hover:border-violet-300 hover:bg-slate-50/50"}`}>
+        <option value="" className="bg-white text-slate-700">{control.all}</option>
+        {control.options.map((option) => <option key={option.value} value={option.value} className="bg-white text-slate-700">{option.label}</option>)}
+      </select>
+      <ChevronDown className={`pointer-events-none absolute right-2.5 top-1/2 size-3 -translate-y-1/2 ${selected ? "text-violet-500" : "text-slate-400"}`} aria-hidden="true" />
+    </div>;
+  });
 
-  return <div className="@container">
+  return <div className="@container [&_[role=searchbox]]:h-11 [&_[data-table-sort]_select]:h-11">
     <div className="border-b border-border bg-muted/20 px-4 py-2.5">
       {error ? <p role="alert" className="text-xs text-amber-800">{error}</p> : <p role="status" className="text-xs text-muted-foreground">
         {loading ? "Checking connected class rosters…" : reviewSummary ? `Across all classes: ${reviewSummary}` : report?.classes.some((row) => row.state === "matched") ? "No roster differences found in checked classes." : "Check connected spreadsheets against enrolled students."}
       </p>}
     </div>
     <InteractivePortalTable
-      resetKey={JSON.stringify(filters)} toolbarLayout="single-row" grouping={grouping}
+      resetKey={JSON.stringify(filters)} resetBehavior="page" toolbarLayout="single-row" grouping={grouping}
       rows={rows} columns={classColumns(reviews, loading, error, renderStatus)} rowKey={(record) => record.id} searchValue={searchValue}
       searchLabel="Search classes" searchPlaceholder="Search classes..." sortSelectClassName="col-start-2 row-start-1 w-28 @4xl:hidden"
       initialSort={{ column: "Class", direction: "asc" }} rowLabel="classes" emptyTitle={activeFilters ? "No classes match these filters" : "No class assignments yet"}
       className="table-fixed [&_thead]:bg-slate-50 [&_thead]:text-[11px] [&_th[scope=rowgroup]]:py-3"
       cellClassName="px-4 py-4 align-middle"
       toolbarControls={<div role="group" aria-label="Class filters" className="relative col-span-2 flex min-w-0 items-start gap-2 @4xl:flex-1">
-        <div role="region" aria-label="Scrollable class filters" tabIndex={0} className="hidden min-w-0 flex-1 overflow-x-auto overscroll-x-contain p-0.5 [scrollbar-width:thin] focus-visible:outline-2 focus-visible:outline-ring @4xl:block">
-          <div className="flex w-max items-center gap-2">{filterSelects(false)}</div>
+        <div role="region" aria-label="Scrollable class filters" tabIndex={0} className="hidden min-w-0 flex-1 overflow-x-auto overscroll-x-contain p-0.5 [scrollbar-color:#ddd6fe_transparent] [scrollbar-width:thin] focus-visible:rounded-xl focus-visible:outline-2 focus-visible:outline-violet-400 @4xl:block">
+          <div className="flex w-max items-center gap-2 pr-1">{filterSelects(false)}</div>
         </div>
         <details className="group min-w-0 flex-1 @4xl:hidden">
-          <summary className="flex h-9 w-fit cursor-pointer list-none items-center gap-2 rounded-md border border-input px-3 text-sm font-medium outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
-            <SlidersHorizontal className="size-3.5" aria-hidden="true" />Filters
-            {activeFilters > 0 && <span className="rounded bg-violet-100 px-1.5 text-xs text-violet-800">{activeFilters}</span>}
+          <summary className={`flex h-11 w-fit cursor-pointer list-none items-center gap-1.5 rounded-xl border px-2.5 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-violet-300 [&::-webkit-details-marker]:hidden ${activeFilters ? "border-violet-200 bg-violet-50 text-violet-800" : "border-slate-200 bg-white text-slate-700 hover:border-violet-300"}`}>
+            <SlidersHorizontal className="size-3.5 text-violet-500" aria-hidden="true" />Filters
+            {activeFilters > 0 && <span className="flex size-5 items-center justify-center rounded-md bg-violet-100 text-[11px] font-semibold tabular-nums text-violet-800">{activeFilters}</span>}
+            <ChevronDown className="size-3 text-slate-400 transition-transform group-open:rotate-180" aria-hidden="true" />
           </summary>
-          <div className="mt-3 grid grid-cols-1 gap-3 rounded-md border border-border bg-muted/20 p-3 @sm:grid-cols-2">{filterSelects(true)}</div>
+          <div className="mt-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-3">
+            <div className="mb-3 flex items-center justify-between gap-2"><p className="text-xs font-semibold text-slate-700">Narrow your classes</p><span className="text-[11px] text-slate-500">{activeFilters ? `${activeFilters} active` : "All classes"}</span></div>
+            <div className="grid grid-cols-2 gap-2.5">{filterSelects(true)}</div>
+          </div>
         </details>
-        <div className="absolute right-0 top-0 flex shrink-0 items-center gap-2 @4xl:static">
-        <Button type="button" variant="outline" size="sm" aria-label="Refresh roster reviews" title="Refresh roster reviews"
-          aria-disabled={loading} disabled={classes.length === 0} className="h-9 shrink-0 aria-disabled:cursor-wait aria-disabled:opacity-50"
+        <div className="absolute right-0 top-0 flex shrink-0 items-center gap-2 bg-background pl-1 @4xl:static @4xl:pt-0.5">
+        <Button type="button" variant="outline" size="icon" aria-label="Refresh roster reviews" title="Check class rosters"
+          aria-disabled={loading} disabled={classes.length === 0} className="size-11 shrink-0 rounded-xl border-slate-200 text-slate-500 hover:border-violet-300 hover:bg-violet-50 hover:text-violet-700 aria-disabled:cursor-wait aria-disabled:opacity-50"
           onClick={() => { if (!loading && classes.length > 0) void refresh(); }}>
-          <RefreshCw aria-hidden="true" className={loading ? "animate-spin motion-reduce:animate-none" : undefined} /><span className="hidden @4xl:inline">{loading ? "Checking…" : "Check rosters"}</span>
+          <RefreshCw aria-hidden="true" className={loading ? "animate-spin motion-reduce:animate-none" : undefined} />
         </Button>
-        {activeFilters > 0 && <Button type="button" variant="ghost" size="icon" aria-label="Clear filters" title="Clear filters"
-          className="shrink-0" onClick={() => setFilters(emptyFilters)}><X aria-hidden="true" /></Button>}
+        {activeFilters > 0 && <Button type="button" variant="ghost" size="sm" aria-label="Clear filters" title="Clear all class filters"
+          className="h-11 shrink-0 gap-1.5 rounded-xl px-2.5 text-xs font-medium text-violet-700 hover:bg-violet-50 hover:text-violet-900" onClick={() => setFilters(emptyFilters)}><X className="size-3.5" aria-hidden="true" /><span>Clear</span></Button>}
         </div>
       </div>}
     />

@@ -1,4 +1,4 @@
-import { studentSubmissionFields, studentUpdateFields, type StudentSubmissionProfile, type StudentUpdateField } from "./student-fields";
+import { lastSchoolFieldsFromRecord, toStudentSubmission, type StudentUpdateField } from "./student-fields";
 import type { ReviewFormValues } from "@/lib/types/admission";
 import type { Prisma } from "@/lib/generated/prisma/client";
 import { optionalValue, formatDateInput } from "@/lib/utils";
@@ -14,14 +14,30 @@ export const addressSelect = {
   postalCode: true,
 } as const satisfies Prisma.AddressSelect;
 
-const lastSchoolSelect = {
-  verificationStatus: true,
+export const schoolDetailsSelect = {
   schoolName: true,
   schoolId: true,
   shortName: true,
   schoolType: true,
   address: { select: addressSelect },
 } as const satisfies Prisma.LastSchoolSelect;
+
+export const lastSchoolSelect = { ...schoolDetailsSelect, verificationStatus: true } as const;
+
+export const primaryGuardian = {
+  orderBy: [{ isPrimary: "desc" }, { createdAt: "desc" }],
+  take: 1,
+} satisfies Prisma.Student$guardiansArgs;
+
+export const guardianLinkSelect = {
+  ...primaryGuardian,
+  select: { id: true, guardianId: true },
+} as const;
+
+export const latestApplication = {
+  orderBy: [{ submittedAt: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }, { id: "desc" }],
+  take: 1,
+} satisfies Prisma.Student$applicationsArgs;
 
 const studentProfileSelect = {
   id: true,
@@ -42,8 +58,7 @@ const studentProfileSelect = {
     select: addressSelect,
   },
   guardians: {
-    orderBy: [{ isPrimary: "desc" }, { createdAt: "desc" }],
-    take: 1,
+    ...primaryGuardian,
     select: {
       relationship: true,
       guardian: {
@@ -78,8 +93,7 @@ export const studentUpdateSelect = {
     select: { ...studentProfileSelect.guardians.select, isPrimary: true },
   },
   applications: {
-    orderBy: [{ submittedAt: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }, { id: "desc" }],
-    take: 1,
+    ...latestApplication,
     select: {
       id: true,
       branchId: true,
@@ -128,7 +142,6 @@ export function studentProfileFromRecord(
   const guardian = guardianLink?.guardian;
   const address = student.address;
   const lastSchool = application?.lastSchool;
-  const lastSchoolAddress = lastSchool?.address;
 
   return {
     firstName: student.firstName,
@@ -158,17 +171,7 @@ export function studentProfileFromRecord(
     guardianRelationship: optionalValue(guardianLink?.relationship),
     guardianContactNumber: optionalValue(guardian?.contactNumber),
     guardianOccupation: optionalValue(guardian?.occupation),
-    lastSchoolName: optionalValue(lastSchool?.schoolName),
-    lastSchoolId: optionalValue(lastSchool?.schoolId),
-    lastSchoolShortName: optionalValue(lastSchool?.shortName),
-    lastSchoolType: optionalValue(lastSchool?.schoolType),
-    lastSchoolHouseNumber: optionalValue(lastSchoolAddress?.houseNumber),
-    lastSchoolSubdivision: optionalValue(lastSchoolAddress?.subdivision),
-    lastSchoolStreet: optionalValue(lastSchoolAddress?.street),
-    lastSchoolBarangay: optionalValue(lastSchoolAddress?.barangay),
-    lastSchoolCity: optionalValue(lastSchoolAddress?.city),
-    lastSchoolProvince: optionalValue(lastSchoolAddress?.province),
-    lastSchoolPostalCode: optionalValue(lastSchoolAddress?.postalCode),
+    ...lastSchoolFieldsFromRecord(lastSchool),
     lastSchoolYear: optionalValue(application?.LSSchoolYearEnd),
     lastSchoolGraduationDate: dateInputValue(application?.LSGraduationDate),
     lastSchoolYearLevel: optionalValue(application?.LSAttainedLevelText),
@@ -179,11 +182,8 @@ export function serializeAdmittedStudent(application: AdmittedStudentQueryResult
   const profile = Object.fromEntries(Object.entries(
     studentProfileFromRecord(application.student, application)
   ).map(([field, value]) => [field, value ?? ""])) as Record<StudentUpdateField, string>;
-  const reviewProfile = Object.fromEntries(studentUpdateFields.map(
-    (field) => [studentSubmissionFields[field], profile[field]]
-  )) as StudentSubmissionProfile;
   const reviewForm = {
-    ...reviewProfile,
+    ...toStudentSubmission(profile),
     applicant_type: application.applicantType,
     branch_id: application.branchId.toString(),
     branch_code: application.branch.slug,

@@ -1,8 +1,10 @@
 import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { formatAddress, normalizeText } from "@/lib/utils";
+import { formatAddress, normalizeText, parseRecordId } from "@/lib/utils";
 import { academicLevelOptions, isAcademicLevelAllowedForProgram } from "@/lib/academic-levels";
-import { addressSelect } from "./records";
+import type { AdmissionLastSchool, AdmissionLastSchoolsResult } from "@/lib/last-schools/types";
+import { hasCompleteLastSchoolIdentity, lastSchoolIdentityKey } from "./last-school-identity";
+import { addressSelect, schoolDetailsSelect } from "./records";
 import type { AdmissionBranchesResult, AdmissionProgramOptionsResult } from "@/lib/types/admission";
 import type { ProgramOption } from "@/lib/types/catalog";
 
@@ -19,35 +21,9 @@ const branchSelect = {
   },
 } as const;
 
-const academicLevelOrder = new Map(
-  [
-    "grade-11",
-    "grade-12",
-    "first-year",
-    "second-year",
-    "third-year",
-    "fourth-year",
-  ].map((value, index) => [value, index])
-);
-
 const programTypeOrder = new Map(
   ["Bachelor", "SeniorHigh", "Associate"].map((value, index) => [value, index])
 );
-
-function sortAcademicLevels(
-  left: { label: string; slug: string },
-  right: { label: string; slug: string }
-) {
-  const orderDifference =
-    (academicLevelOrder.get(left.slug) ?? Number.MAX_SAFE_INTEGER) -
-    (academicLevelOrder.get(right.slug) ?? Number.MAX_SAFE_INTEGER);
-
-  if (orderDifference !== 0) {
-    return orderDifference;
-  }
-
-  return left.label.localeCompare(right.label);
-}
 
 function sortPrograms(left: ProgramOption, right: ProgramOption) {
   const typeDifference =
@@ -102,11 +78,8 @@ export async function getAdmissionBranches(): Promise<AdmissionBranchesResult> {
 export async function getAdmissionProgramOptions(
   branchId: string
 ): Promise<AdmissionProgramOptionsResult> {
-  const normalizedBranchId = normalizeText(branchId);
-
-  const id = /^\d{1,19}$/.test(normalizedBranchId) ? BigInt(normalizedBranchId) : null;
-
-  if (id === null || id <= 0n || id > 9223372036854775807n) {
+  const id = parseRecordId(normalizeText(branchId), { maxDigits: 19 });
+  if (id === null) {
     return {
       programs: [],
       error: "A valid branchId is required.",
@@ -149,9 +122,7 @@ export async function getAdmissionProgramOptions(
     for (const { program } of branch.branchPrograms) {
       const programId = program.id.toString();
       const compatibleLevels = academicLevelOptions
-        .filter((level) => isAcademicLevelAllowedForProgram(program.programType, level.value))
-        .map((level) => ({ ...level }))
-        .toSorted(sortAcademicLevels);
+        .filter((level) => isAcademicLevelAllowedForProgram(program.programType, level.value));
 
       if (compatibleLevels.length === 0) continue;
 
@@ -185,3 +156,39 @@ export async function getAdmissionProgramOptions(
   }
 }
 
+export async function getAdmissionLastSchools(): Promise<AdmissionLastSchoolsResult> {
+  try {
+    // Read school metadata only. Applicant and student relationships stay private.
+    const records = await prisma.lastSchool.findMany({
+      where: { verificationStatus: "verified" },
+      orderBy: { id: "asc" },
+      select: { ...schoolDetailsSelect, id: true },
+    });
+    const schoolsByIdentity = new Map<string, AdmissionLastSchool>();
+
+    for (const record of records) {
+      if (!hasCompleteLastSchoolIdentity(record)) continue;
+
+      const identity = lastSchoolIdentityKey(record);
+      if (schoolsByIdentity.has(identity)) continue;
+
+      schoolsByIdentity.set(identity, {
+        ...record,
+        id: record.id.toString(),
+        formattedAddress: formatAddress(record.address),
+      });
+    }
+
+    return {
+      schools: [...schoolsByIdentity.values()].toSorted((left, right) =>
+        left.schoolName.localeCompare(right.schoolName) ||
+        left.formattedAddress.localeCompare(right.formattedAddress)
+      ),
+    };
+  } catch {
+    return {
+      schools: [],
+      error: "Saved schools are unavailable right now. Please try again to load the school list.",
+    };
+  }
+}

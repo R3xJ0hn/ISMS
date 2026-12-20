@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { FileSpreadsheet, Pencil, RefreshCw, Users } from "lucide-react";
+import { ChevronDown, FileSpreadsheet, Pencil, RefreshCw, Users } from "lucide-react";
 import { PortalFormPage } from "@/components/portal/page-header";
 import { RosterCrossMatchView } from "@/components/portal/roster-cross-match-view";
 import { Button } from "@/components/ui/button";
@@ -45,7 +45,21 @@ export default async function ManagedClassPage({ params, searchParams }: {
           </Link>
         ))}
       </nav>
-      <section aria-label="Class details" className="min-w-0 rounded-xl border border-border bg-card p-4 sm:p-5">
+      {crossMatchSelected ? (
+        <details className="group min-w-0 rounded-xl border border-slate-200 bg-card">
+          <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2.5 rounded-xl p-4 outline-none focus-visible:ring-2 focus-visible:ring-violet-400 sm:px-5 [&::-webkit-details-marker]:hidden">
+            <span className="rounded-md bg-violet-50 px-2 py-1 font-mono text-xs font-semibold text-violet-800">{record.classCode}</span>
+            <span className="text-sm font-medium">{record.program?.code ?? "No program"} · {record.sectionName}</span>
+            <span className="text-xs text-muted-foreground">{record.schoolYear} / {formatTerm(record.term)}</span>
+            <span className={`ml-auto rounded-full border px-2 py-1 text-xs font-medium ${status.badgeClassName}`}>{status.label}</span>
+            <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+            <span className="sr-only">Show class details</span>
+          </summary>
+          <dl className="grid min-w-0 gap-4 border-t border-border p-4 sm:grid-cols-2 sm:p-5 xl:grid-cols-3">
+            {details.map(({ label, value }) => <div key={label} className="min-w-0"><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 break-words text-sm font-medium">{value}</dd></div>)}
+          </dl>
+        </details>
+      ) : <section aria-label="Class details" className="min-w-0 rounded-xl border border-border bg-card p-4 sm:p-5">
         <div className="mb-4 flex flex-wrap items-center gap-3">
           <p className="text-sm text-muted-foreground">Class code <span className="ml-2 font-mono font-semibold text-foreground">{record.classCode}</span></p>
           <span className={`rounded-full border px-2 py-1 text-xs font-medium ${status.badgeClassName}`}>{status.label}</span>
@@ -53,7 +67,7 @@ export default async function ManagedClassPage({ params, searchParams }: {
         <dl className="grid min-w-0 gap-x-6 gap-y-4 sm:grid-cols-2 xl:grid-cols-3">
           {details.map(({ label, value }) => <div key={label} className="min-w-0"><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 break-words text-sm font-medium">{value}</dd></div>)}
         </dl>
-      </section>
+      </section>}
 
       {!crossMatchSelected ? (
         <section aria-labelledby="enrolled-students-heading" className="min-w-0 overflow-hidden rounded-xl border border-border bg-card">
@@ -77,6 +91,7 @@ export default async function ManagedClassPage({ params, searchParams }: {
         </section>
       ) : (
         <RosterCrossMatchView result={crossMatch} enrolledCount={record.students.length} connected={Boolean(record.spreadsheetUrl)}
+          management={spreadsheetUrl ? { classId: String(record.id), spreadsheetUrl, locked: record.status === "locked" } : undefined}
           spreadsheetUrl={spreadsheetUrl} refreshHref={`${href}?tab=cross-match`} />
       )}
     </PortalFormPage>

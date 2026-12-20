@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { BadgeCheck, FileSpreadsheet, Plus, UploadCloud } from "lucide-react";
 import { useActionState, useEffect, useId, useRef, useState } from "react";
 
@@ -25,11 +26,18 @@ import { useActionToast, usePortalFormFeedback, usePreservedFormDraft } from "@/
 import { ProfileImageField } from "@/components/portal/profile-image-field";
 import { isAcademicLevelAllowedForProgram } from "@/lib/academic-levels";
 import type { AdmissionEditOptions } from "@/lib/portal/admission-options";
-import type { AdmissionLastSchool } from "@/lib/types/last-schools";
+import type { AdmissionLastSchool } from "@/lib/last-schools/types";
 import { generateSchoolYears, normalizeEmail, sanitizeInputText } from "@/lib/utils";
 
 export type AdmittedStudentEditRecord = Omit<AdmittedStudentPayload, "reviewForm">;
 export type AdmittedStudentEditOptions = AdmissionEditOptions;
+export type AdmittedStudentDefaults = Partial<Pick<AdmittedStudentEditRecord,
+  "studentNumber" | "applicantType" | "branchId" | "programId" | "academicLevel">>;
+export type SpreadsheetAdmissionContext = {
+  classId: string;
+  classCode: string;
+  studentName: string;
+};
 
 const initialState = { success: false, message: "" } satisfies AddAdmittedStudentState;
 
@@ -111,16 +119,18 @@ const detailSections: Array<{ title: string; fields: StudentField[] }> = [
 function AdmissionProgramFields({
   options,
   student,
+  defaults,
   requiredFields = true,
 }: {
   options: AdmissionOptions;
   student?: AdmittedStudentEditRecord;
+  defaults?: AdmittedStudentDefaults;
   requiredFields?: boolean;
 }) {
-  const [programId, setProgramId] = useState(student?.programId ?? "");
-  const [levelValue, setLevelValue] = useState<string>(student?.academicLevel ?? "");
-  const [applicantType, setApplicantType] = useState(student?.applicantType ?? "");
-  const [branchId, setBranchId] = useState(student?.branchId ?? "");
+  const [programId, setProgramId] = useState(student?.programId ?? defaults?.programId ?? "");
+  const [levelValue, setLevelValue] = useState<string>(student?.academicLevel ?? defaults?.academicLevel ?? "");
+  const [applicantType, setApplicantType] = useState(student?.applicantType ?? defaults?.applicantType ?? "");
+  const [branchId, setBranchId] = useState(student?.branchId ?? defaults?.branchId ?? "");
 
   function levelsForProgram(id: string) {
     const program = options.programs.find((item) => item.id === id);
@@ -184,9 +194,9 @@ function normalizeStudentFormField(name: StudentField["name"], value: string) {
   return profileFieldNames.has(name) ? normalizeStudentField(name as StudentUpdateField, value) : sanitizeInputText(value);
 }
 
-function StudentFields({ fields, student, requiredFields = true, readOnly = false }: { fields: StudentField[]; student?: AdmittedStudentEditRecord; requiredFields?: boolean; readOnly?: boolean }) {
+function StudentFields({ fields, student, defaults, requiredFields = true, readOnly = false }: { fields: StudentField[]; student?: AdmittedStudentEditRecord; defaults?: AdmittedStudentDefaults; requiredFields?: boolean; readOnly?: boolean }) {
   const [values, setValues] = useState(() => Object.fromEntries(fields.map(({ name, choices }) => [name,
-    choices || name === "lastSchoolYear" ? student?.[name] ?? "" : normalizeStudentFormField(name, student?.[name] ?? ""),
+    choices || name === "lastSchoolYear" ? student?.[name] ?? "" : normalizeStudentFormField(name, student?.[name] ?? (name === "studentNumber" ? defaults?.studentNumber : undefined) ?? ""),
   ])));
   return fields.map(({ name, label, required, type, choices, placeholder }) => {
     const selectChoices = name === "lastSchoolYear"
@@ -320,15 +330,30 @@ function VerifiedSchoolMark() {
   return <span role="status" className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300"><BadgeCheck aria-hidden="true" className="size-3.5" />Verified school</span>;
 }
 
-export function AddAdmittedStudentModal({ options, lastSchools = [], lastSchoolsError }: { options: AdmissionOptions; lastSchools?: AdmissionLastSchool[]; lastSchoolsError?: string }) {
-  const [open, setOpen] = useState(false);
+export function AddAdmittedStudentModal({ options, lastSchools = [], lastSchoolsError, defaults, openInitially = false, spreadsheetContext }: {
+  options: AdmissionOptions;
+  lastSchools?: AdmissionLastSchool[];
+  lastSchoolsError?: string;
+  defaults?: AdmittedStudentDefaults;
+  openInitially?: boolean;
+  spreadsheetContext?: SpreadsheetAdmissionContext;
+}) {
+  const router = useRouter();
+  const [open, setOpen] = useState(openInitially);
   const [photoValid, setPhotoValid] = useState(true);
   const [lastSchoolId, setLastSchoolId] = useState("");
   const formRef = usePreservedFormDraft();
   const [state, formAction, pending] = useActionState(
     async (previous: AddAdmittedStudentState, formData: FormData) => {
       const next = await addAdmittedStudentAction(previous, formData);
-      if (next.success) { setOpen(false); setLastSchoolId(""); }
+      if (next.success) {
+        setOpen(false);
+        setLastSchoolId("");
+        if (spreadsheetContext) {
+          router.push(`/portal/classes/${spreadsheetContext.classId}?tab=cross-match`);
+          router.refresh();
+        }
+      }
       return next;
     },
     initialState
@@ -341,16 +366,20 @@ export function AddAdmittedStudentModal({ options, lastSchools = [], lastSchools
       open={open}
       onOpenChange={(nextOpen) => { setOpen(nextOpen); if (nextOpen) setPhotoValid(true); }}
       trigger={<Button type="button"><Plus />Add Student</Button>}
-      title="Add Admitted Student"
+      title={spreadsheetContext ? "Admit spreadsheet student" : "Add Admitted Student"}
       description="Enter the student details to add them to admissions."
     >
       <form ref={formRef} action={formAction} className="space-y-4 overflow-y-auto p-5">
+        {spreadsheetContext && <div className="space-y-2 rounded-lg border border-violet-200 bg-violet-50/60 p-4 text-sm text-violet-950">
+          <p className="font-medium">From {spreadsheetContext.classCode}{spreadsheetContext.studentName ? `: ${spreadsheetContext.studentName}` : ""}</p>
+          <p className="leading-6">Confirm and complete the student&apos;s personal details. Names are not split automatically from the spreadsheet. Saving adds an admission record, then returns to cross-match so you can enroll the student in the class.</p>
+        </div>}
         <fieldset disabled={pending} className="min-w-0 space-y-4">
           <legend className="sr-only">New student details</legend>
           <ProfileImageField disabled={pending} error={state.fieldErrors?.image} onValidityChange={setPhotoValid} />
-          <AdmissionProgramFields options={options} />
+          <AdmissionProgramFields options={options} defaults={defaults} />
           <div className="grid gap-4 md:grid-cols-2">
-            <StudentFields fields={personalFields.filter((field) => addFieldNames.has(field.name))} />
+            <StudentFields fields={personalFields.filter((field) => addFieldNames.has(field.name))} defaults={defaults} />
           </div>
           <section className="min-w-0 space-y-3 rounded-lg border border-border bg-muted/30 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">

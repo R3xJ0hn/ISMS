@@ -8,7 +8,7 @@ export const rosterStudentSelection = {
 
 export type RosterDatabaseRecord = Prisma.StudentGetPayload<{ select: typeof rosterStudentSelection }>;
 
-export type RosterStudentImage = { id: string; imageUrl: string | null };
+export type RosterStudentImage = { id: string; imageUrl: string | null; recordHref?: string | null };
 
 // PostgreSQL btrim must remove the same boundary characters as JavaScript trim.
 const numberBoundaryWhitespace = "\u0009\u000a\u000b\u000c\u000d\u0020\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff";
@@ -17,9 +17,10 @@ const numberBoundaryWhitespace = "\u0009\u000a\u000b\u000c\u000d\u0020\u00a0\u16
 export async function getRosterDatabaseStudents(
   sheetRows: readonly SheetRosterStudent[],
   enrolledRecords: readonly RosterDatabaseRecord[],
+  client: Pick<Prisma.TransactionClient, "$queryRaw"> = prisma,
 ): Promise<DatabaseRosterStudent[]> {
   const numbers = [...new Set(sheetRows.map((student) => student.studentNumber.trim()).filter(Boolean))];
-  const candidates = numbers.length ? await prisma.$queryRaw<RosterDatabaseRecord[]>(Prisma.sql`
+  const candidates = numbers.length ? await client.$queryRaw<RosterDatabaseRecord[]>(Prisma.sql`
     SELECT "id", "student_number" AS "studentNumber", "first_name" AS "firstName",
       "middle_name" AS "middleName", "last_name" AS "lastName", "suffix"
     FROM "students"
@@ -31,7 +32,7 @@ export async function getRosterDatabaseStudents(
   }
   return [...records.values()].map((student) => ({
     id: student.id.toString(), studentNumber: student.studentNumber, name: formatClassRosterName(student),
-    firstName: student.firstName, lastName: student.lastName,
+    firstName: student.firstName, lastName: student.lastName, suffix: student.suffix,
   }));
 }
 

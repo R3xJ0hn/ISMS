@@ -1,3 +1,4 @@
+import { forEachConcurrent } from "@/lib/utils";
 import { academicSelection } from "@/lib/academics/calendar";
 import { createHash } from "node:crypto";
 import { revalidateTag, unstable_cache } from "next/cache";
@@ -7,8 +8,10 @@ import { prisma } from "@/lib/prisma";
 import { getRosterDatabaseStudents, rosterStudentSelection } from "./roster-data";
 import { compareClassRoster, type DatabaseRosterStudent } from "./roster-cross-match";
 import { getClassRoster, type ClassRosterResult } from "./spreadsheet";
+import { rosterCacheTag } from "./cache";
 import { getSpreadsheetId } from "./validation";
 import { visibleClassTeacherWhere } from "@/lib/teachers/records";
+import { classListOrderBy, compareClassRecords } from "./grouping";
 
 export type ClassRosterReview = {
   id: string;
@@ -30,7 +33,6 @@ export type ClassRosterReview = {
 
 export type ClassRosterReviewReport = { checkedAt: string; classes: ClassRosterReview[] };
 type CachedRoster = { checkedAt: string; result: ClassRosterResult };
-const rosterCacheTag = "class-roster-review";
 const unavailableMessage = "Unable to load this class roster right now. Please try again later.";
 const databaseUnavailableMessage = "Unable to compare saved student records right now. Please try again later.";
 
@@ -47,9 +49,10 @@ export async function getClassRosterReviewReport({ refresh = false }: { refresh?
   }), ["class-roster-review-v1", connectionKey], { revalidate: 120, tags: [rosterCacheTag] });
   const records = await prisma.class.findMany({
     where: { teacher: visibleClassTeacherWhere },
-    orderBy: [{ schoolYear: "desc" }, { sectionName: "asc" }, { subjectName: "asc" }, { id: "asc" }],
+    orderBy: classListOrderBy,
     select: {
-      id: true, classCode: true, subjectName: true, sectionName: true, schoolYear: true, ...academicSelection,
+      id: true, classCode: true, subjectName: true, sectionName: true, schoolYear: true, yearLevel: true,
+      programId: true, program: { select: { code: true, label: true } }, ...academicSelection,
       spreadsheetUrl: true,
       teacher: { select: { employee: { select: { firstName: true, middleName: true, lastName: true, suffix: true } } } },
       students: { select: { student: { select: rosterStudentSelection } } },
@@ -61,21 +64,20 @@ export async function getClassRosterReviewReport({ refresh = false }: { refresh?
     return sheetId ? [sheetId] : [];
   }))];
   const snapshots = new Map<string, CachedRoster>();
-  let nextSheet = 0;
-  await Promise.all(Array.from({ length: Math.min(3, sheetIds.length) }, async () => {
-    while (nextSheet < sheetIds.length) {
-      const sheetId = sheetIds[nextSheet++];
-      try { snapshots.set(sheetId, await cachedRoster(sheetId)); }
-      catch { snapshots.set(sheetId, { checkedAt: new Date().toISOString(), result: { success: false, message: unavailableMessage } }); }
+  await forEachConcurrent(sheetIds, 3, async (sheetId) => {
+    try {
+      snapshots.set(sheetId, await cachedRoster(sheetId));
+    } catch {
+      snapshots.set(sheetId, { checkedAt: new Date().toISOString(), result: { success: false, message: unavailableMessage } });
     }
-  }));
+  });
   const sheetRows = [...snapshots.values()].flatMap((snapshot) => snapshot.result.success ? snapshot.result.students : []);
   let databaseStudents: DatabaseRosterStudent[] | null;
   try {
     databaseStudents = await getRosterDatabaseStudents(sheetRows, records.flatMap((record) => record.students.map(({ student }) => student)));
   } catch { databaseStudents = null; }
 
-  const classes = records.map((record): ClassRosterReview => {
+  const classes = records.sort(compareClassRecords).map((record): ClassRosterReview => {
     const review: ClassRosterReview = {
       id: record.id.toString(), classCode: record.classCode, subjectName: record.subjectName,
       sectionName: record.sectionName, schoolYear: record.schoolYear, term: record.academicTerm.name,

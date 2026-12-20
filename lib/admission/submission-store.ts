@@ -1,7 +1,6 @@
 import { optionalText } from "@/lib/utils";
 import { isAcademicLevelAllowedForProgram } from "@/lib/academic-levels";
-import { EXISTING_STUDENT } from "./constants";
-import { addressDataFromProfile, guardianDataFromProfile, studentDataFromProfile, studentProfileFromSubmission } from "./student-fields";
+import { EXISTING_STUDENT, addressDataFromProfile, guardianDataFromProfile, studentDataFromProfile, studentProfileFromSubmission } from "./student-fields";
 import { resolveLastSchool, runLastSchoolTransaction } from "./last-school-store";
 import { Prisma } from "@/lib/generated/prisma/client";
 import { AdmissionAlreadyExistsError, admissionIdentityWhere, normalizeAdmissionIdentity } from "./identity";

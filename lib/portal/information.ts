@@ -1,3 +1,4 @@
+import { addressSelect, latestApplication } from "@/lib/admission/records";
 import { requireSession } from "@/lib/auth";
 import { getEmployeeFullName } from "@/lib/employees/names";
 import type { Prisma } from "@/lib/generated/prisma/client";
@@ -38,10 +39,7 @@ const studentSelection = {
   email: true,
   phone: true,
   facebookAccount: true,
-  address: { select: {
-    houseNumber: true, street: true, subdivision: true, barangay: true,
-    city: true, province: true, postalCode: true,
-  } },
+  address: { select: addressSelect },
   guardians: {
     orderBy: [{ isPrimary: "desc" }, { createdAt: "desc" }, { id: "desc" }],
     take: 1,
@@ -51,8 +49,7 @@ const studentSelection = {
     },
   },
   applications: {
-    orderBy: [{ submittedAt: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }, { id: "desc" }],
-    take: 1,
+    ...latestApplication,
     select: {
       academicLevel: true,
       programType: true,

@@ -1,6 +1,7 @@
 import { getStudentRecordReport } from "./student";
 import { isAdditionalPointsActivity } from "./presentation";
 import type { ClassworkCatalogResult } from "./spreadsheet";
+
 export type StudentTodoClass = {
   id: string;
   classCode: string;

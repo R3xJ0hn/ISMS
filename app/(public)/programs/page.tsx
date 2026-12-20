@@ -1,3 +1,4 @@
+import { PublicPageHeader } from "@/components/public/page-header";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, GraduationCap } from "lucide-react";
@@ -18,35 +19,26 @@ export default async function ProgramsPage() {
 
   return (
     <>
-      <section className="relative overflow-hidden bg-primary text-white">
-        <div className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full border-48 border-white/5" />
-        <div className="relative mx-auto max-w-7xl px-5 py-12 sm:px-6 sm:py-16 lg:px-8">
-          <p className="mt-5 text-sm font-semibold uppercase tracking-widest text-accent">
-            Your path to success starts here
-          </p>
-          <h1 className="mt-3 max-w-3xl text-4xl font-black tracking-tight sm:text-5xl lg:text-6xl">
-            Find the program for your future
-          </h1>
-          <p className="mt-5 max-w-2xl text-base leading-7 text-white/85 sm:text-lg">
-            Explore our college courses and senior high school tracks, and take
-            the next step in your education at Datamex College of Saint Adeline.
-          </p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <a
-              href="#college"
-              className="rounded-lg bg-accent px-5 py-3 text-sm font-semibold text-accent-foreground transition hover:bg-accent/90 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
-            >
-              College Courses
-            </a>
-            <a
-              href="#senior-high"
-              className="rounded-lg border border-white/40 px-5 py-3 text-sm font-semibold transition hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
-            >
-              Senior High School
-            </a>
-          </div>
+      <PublicPageHeader label="Your path to success starts here" title="Find the program for your future">
+        <p className="mt-5 max-w-2xl text-base leading-7 text-white/85 sm:text-lg">
+          Explore our college courses and senior high school tracks, and take
+          the next step in your education at Datamex College of Saint Adeline.
+        </p>
+        <div className="mt-8 flex flex-wrap gap-3">
+          <a
+            href="#college"
+            className="rounded-lg bg-accent px-5 py-3 text-sm font-semibold text-accent-foreground transition hover:bg-accent/90 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+          >
+            College Courses
+          </a>
+          <a
+            href="#senior-high"
+            className="rounded-lg border border-white/40 px-5 py-3 text-sm font-semibold transition hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+          >
+            Senior High School
+          </a>
         </div>
-      </section>
+      </PublicPageHeader>
 
       <div className="mx-auto max-w-7xl space-y-14 px-5 py-14 sm:px-6 sm:py-16 lg:px-8">
         {programGroups.map((group) => (

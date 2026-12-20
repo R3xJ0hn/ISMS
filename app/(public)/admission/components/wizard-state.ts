@@ -6,10 +6,10 @@ import {
   type DetailsFieldName,
 } from "./form-schema";
 import type { CurrentStudentVerification } from "./current-student-step";
-import { EXISTING_STUDENT } from "@/lib/admission/constants";
+import { EXISTING_STUDENT } from "@/lib/admission/student-fields";
 import { normalizeName } from "@/lib/utils";
 
-export { EXISTING_STUDENT } from "@/lib/admission/constants";
+export { EXISTING_STUDENT } from "@/lib/admission/student-fields";
 
 const detailFields = Object.values(detailsSteps).flatMap((step) =>
   step.sections.flatMap((section) => section.fields),
@@ -299,11 +299,15 @@ export function wizardReducer(
         submissionError: "",
       };
     case "admissionIdentityChecked":
+    case "admissionIdentityFailed":
       if (
         admissionIdentityKey(state.form) !== action.key ||
         state.admissionIdentityCheck?.requestId !== action.requestId
       )
         return state;
+      if (action.type === "admissionIdentityFailed") {
+        return { ...state, admissionIdentityCheck: null, submissionError: action.message };
+      }
       return {
         ...state,
         admissionIdentityCheck: {
@@ -315,17 +319,6 @@ export function wizardReducer(
           ? { currentIndex: action.studentIndex, consent: false }
           : {}),
         submissionError: "",
-      };
-    case "admissionIdentityFailed":
-      if (
-        admissionIdentityKey(state.form) !== action.key ||
-        state.admissionIdentityCheck?.requestId !== action.requestId
-      )
-        return state;
-      return {
-        ...state,
-        admissionIdentityCheck: null,
-        submissionError: action.message,
       };
     case "admissionIdentityReset":
       return {

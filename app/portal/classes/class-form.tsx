@@ -8,6 +8,7 @@ import {
   useState,
   type ChangeEvent,
   type KeyboardEvent,
+  type ReactNode,
 } from "react";
 import { Check, ChevronDown, Plus, Save, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -18,10 +19,8 @@ import { generateSchoolYears } from "@/lib/utils";
 import { filterTableRows } from "@/lib/table";
 import { createClassAction, updateClassAction } from "./actions";
 import { ClassRosterImportDialog } from "./class-roster-import-dialog";
-import {
-  ClassStudentPicker,
-  type ClassStudentOption,
-} from "./class-student-picker";
+import { ClassStudentPicker } from "./class-student-picker";
+import type { getClassFormOptions } from "@/lib/classes/options";
 import {
   academicLevelOptions,
   isAcademicLevelAllowedForProgram,
@@ -31,30 +30,7 @@ import {
   getClassStatusOption,
 } from "@/lib/classes/presentation";
 
-type ClassFormProps = {
-  teachers: Array<{
-    id: string;
-    email: string;
-    name?: string;
-    accountStatus?: string;
-  }>;
-  branches: Array<{ id: string; title: string }>;
-  programs: Array<{
-    id: string;
-    code: string;
-    label: string;
-    programType: string;
-    schemeId: string | null;
-    branchIds: string[];
-    subjectIds: string[];
-  }>;
-  schemes: Array<{
-    id: string;
-    name: string;
-    terms: { id: string; name: string }[];
-  }>;
-  subjects: Array<{ id: string; name: string; code: string | null }>;
-  students?: ClassStudentOption[];
+type ClassFormProps = Awaited<ReturnType<typeof getClassFormOptions>> & {
   existingTerm?: { id: string; name: string };
 } & (
   | { mode: "create" }
@@ -65,22 +41,6 @@ type ClassFormProps = {
       values: ClassFormValues;
     }
 );
-
-type ClassField = {
-  name: Exclude<
-    keyof ClassFormValues,
-    | "teacherId"
-    | "studentIds"
-    | "branchId"
-    | "programId"
-    | "subjectId"
-    | "status"
-  >;
-  label: string;
-  placeholder?: string;
-  help?: string;
-  maxLength: number;
-};
 
 const initialState: ClassFormState = { success: false, message: "" };
 const emptyValues: ClassFormValues = {
@@ -95,28 +55,44 @@ const emptyValues: ClassFormValues = {
   status: "ongoing",
   studentIds: [],
 };
-const fields: ClassField[] = [
-  {
-    name: "schoolYear",
-    label: "School year",
-    placeholder: "Select school year",
-    maxLength: 20,
-    help: "Select the school year for this class.",
-  },
-  { name: "term", label: "Term", placeholder: "Select term", maxLength: 20 },
-  {
-    name: "sectionName",
-    label: "Section name",
-    placeholder: "BSIT 1-A",
-    maxLength: 150,
-  },
-  {
-    name: "yearLevel",
-    label: "Year level",
-    placeholder: "Select year level",
-    maxLength: 100,
-  },
-];
+
+function ClassField({ name, label, values, errors, onChange, placeholder, help, wide, disabled, children }: {
+  name: Exclude<keyof ClassFormValues, "studentIds" | "subjectId">;
+  label: string;
+  values: ClassFormValues;
+  errors: ClassFormState["fieldErrors"];
+  onChange: (event: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => void;
+  placeholder?: string;
+  help?: ReactNode;
+  wide?: boolean;
+  disabled?: boolean;
+  children?: ReactNode;
+}) {
+  const id = "class-" + name;
+  const error = errors?.[name];
+  const control = {
+    id, name, value: values[name], onChange, required: true, disabled,
+    "aria-invalid": Boolean(error),
+    "aria-describedby": [help && id + "-help", error && id + "-error"].filter(Boolean).join(" ") || undefined,
+  };
+  return (
+    <div className={wide ? "space-y-2 md:col-span-2" : "space-y-2"}>
+      <label htmlFor={id} className="block text-sm font-medium">
+        {label} <span className="text-destructive">*</span>
+      </label>
+      {name === "sectionName" ? (
+        <Input {...control} type="text" placeholder={placeholder} maxLength={150} autoComplete="off" />
+      ) : (
+        <select {...control} className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 aria-invalid:border-destructive">
+          {placeholder && <option value="">{placeholder}</option>}
+          {children}
+        </select>
+      )}
+      {help && <p id={id + "-help"} className="text-xs leading-5 text-muted-foreground">{help}</p>}
+      {error && <p id={id + "-error"} role="alert" className="text-sm text-destructive">{error}</p>}
+    </div>
+  );
+}
 
 function SubjectSearch({
   subjects,
@@ -436,6 +412,8 @@ export function ClassForm(props: ClassFormProps) {
     }));
   }
 
+  const fieldProps = { values, errors, onChange: changeValue };
+
   return (
     <form
       ref={formRef}
@@ -474,134 +452,34 @@ export function ClassForm(props: ClassFormProps) {
           </div>
         )}
         <div className="grid gap-5 md:grid-cols-2">
-          <div className="space-y-2 md:col-span-2">
-            <label
-              htmlFor="class-teacherId"
-              className="block text-sm font-medium"
-            >
-              Teacher <span className="text-destructive">*</span>
-            </label>
-            <select
-              id="class-teacherId"
-              name="teacherId"
-              value={values.teacherId}
-              onChange={changeValue}
-              required
-              aria-invalid={Boolean(errors?.teacherId)}
-              aria-describedby={
-                errors?.teacherId ? "class-teacherId-error" : undefined
-              }
-              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive"
-            >
-              <option value="">Select a teacher</option>
-              {props.teachers.map((teacher) => (
-                <option key={teacher.id} value={teacher.id}>
-                  {teacher.name
-                    ? teacher.name + " (" + teacher.email + ")"
-                    : teacher.email}
-                  {teacher.accountStatus && teacher.accountStatus !== "Active"
-                    ? ` — ${teacher.accountStatus}`
-                    : ""}
-                </option>
-              ))}
-            </select>
-            {errors?.teacherId && (
-              <p
-                id="class-teacherId-error"
-                className="text-sm text-destructive"
-              >
-                {errors.teacherId}
-              </p>
-            )}
-          </div>
-          <div className="space-y-2 md:col-span-2">
-            <label
-              htmlFor="class-branchId"
-              className="block text-sm font-medium"
-            >
-              Branch <span className="text-destructive">*</span>
-            </label>
-            <select
-              id="class-branchId"
-              name="branchId"
-              value={values.branchId}
-              onChange={changeValue}
-              required
-              aria-invalid={Boolean(errors?.branchId)}
-              aria-describedby={
-                errors?.branchId ? "class-branchId-error" : undefined
-              }
-              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive"
-            >
-              <option value="">Select a branch</option>
-              {props.branches.map((branch) => (
-                <option key={branch.id} value={branch.id}>
-                  {branch.title}
-                </option>
-              ))}
-            </select>
-            {props.branches.length === 0 && (
-              <p className="text-sm text-muted-foreground">
-                No saved branches are available. Add a branch before assigning
-                this class.
-              </p>
-            )}
-            {errors?.branchId && (
-              <p id="class-branchId-error" className="text-sm text-destructive">
-                {errors.branchId}
-              </p>
-            )}
-          </div>
-          <div className="space-y-2 md:col-span-2">
-            <label
-              htmlFor="class-programId"
-              className="block text-sm font-medium"
-            >
-              Program <span className="text-destructive">*</span>
-            </label>
-            <select
-              id="class-programId"
-              name="programId"
-              value={values.programId}
-              onChange={changeValue}
-              required
-              disabled={!values.branchId || availablePrograms.length === 0}
-              aria-invalid={Boolean(errors?.programId)}
-              aria-describedby={
-                errors?.programId ? "class-programId-error" : undefined
-              }
-              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 aria-invalid:border-destructive"
-            >
-              <option value="">
-                {values.branchId ? "Select a program" : "Select a branch first"}
+          <ClassField {...fieldProps} name="teacherId" label="Teacher" placeholder="Select a teacher" wide>
+            {props.teachers.map((teacher) => (
+              <option key={teacher.id} value={teacher.id}>
+                {teacher.name ? teacher.name + " (" + teacher.email + ")" : teacher.email}
+                {teacher.accountStatus && teacher.accountStatus !== "Active" ? " — " + teacher.accountStatus : ""}
               </option>
-              {availablePrograms.map((program) => (
-                <option key={program.id} value={program.id}>
-                  {program.code} — {program.label}
-                </option>
-              ))}
-            </select>
-            {values.branchId && availablePrograms.length === 0 && (
-              <p className="text-sm text-muted-foreground">
-                No programs are offered by this branch. Assign programs in{" "}
-                <Link
-                  className="font-medium text-primary hover:underline"
-                  href="/portal/branch-programs"
-                >
+            ))}
+          </ClassField>
+          <ClassField {...fieldProps} name="branchId" label="Branch" placeholder="Select a branch" wide
+            help={!props.branches.length && "No saved branches are available. Add a branch before assigning this class."}
+          >
+            {props.branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.title}</option>)}
+          </ClassField>
+          <ClassField {...fieldProps} name="programId" label="Program" wide
+            placeholder={values.branchId ? "Select a program" : "Select a branch first"}
+            disabled={!values.branchId || !availablePrograms.length}
+            help={values.branchId && !availablePrograms.length && (
+              <>No programs are offered by this branch. Assign programs in{" "}
+                <Link className="font-medium text-primary hover:underline" href="/portal/branch-programs">
                   Manage Branch Programs
-                </Link>
-                .
-              </p>
+                </Link>.
+              </>
             )}
-            {errors?.programId && (
-              <p
-                id="class-programId-error"
-                className="text-sm text-destructive"
-              >
-                {errors.programId}
-              </p>
-            )}
-          </div>
+          >
+            {availablePrograms.map((program) => (
+              <option key={program.id} value={program.id}>{program.code} — {program.label}</option>
+            ))}
+          </ClassField>
           <div className="space-y-2 md:col-span-2">
             <label
               htmlFor="class-subjectId"
@@ -668,152 +546,25 @@ export function ClassForm(props: ClassFormProps) {
               </p>
             )}
           </div>
-          {fields.map((field) => {
-            const id = `class-${field.name}`;
-            const error = errors?.[field.name];
-            return (
-              <div key={field.name} className="space-y-2">
-                <label htmlFor={id} className="block text-sm font-medium">
-                  {field.label} <span className="text-destructive">*</span>
-                </label>
-                {field.name === "schoolYear" ? (
-                  <select
-                    id={id}
-                    name={field.name}
-                    value={values.schoolYear}
-                    onChange={changeValue}
-                    required
-                    aria-invalid={Boolean(error)}
-                    aria-describedby={
-                      [
-                        field.help ? `${id}-help` : "",
-                        error ? `${id}-error` : "",
-                      ]
-                        .filter(Boolean)
-                        .join(" ") || undefined
-                    }
-                    className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive"
-                  >
-                    <option value="">{field.placeholder}</option>
-                    {generateSchoolYears({
-                      selectedValue: values.schoolYear,
-                    }).map((schoolYear) => (
-                      <option key={schoolYear} value={schoolYear}>
-                        {schoolYear}
-                      </option>
-                    ))}
-                  </select>
-                ) : field.name === "term" ? (
-                  <select
-                    id={id}
-                    name={field.name}
-                    value={values.term}
-                    onChange={changeValue}
-                    required
-                    aria-invalid={Boolean(error)}
-                    aria-describedby={error ? `${id}-error` : undefined}
-                    className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive"
-                  >
-                    <option value="">{field.placeholder}</option>
-                    {availableTerms.map((term) => (
-                      <option key={term.id} value={term.id}>
-                        {term.name}
-                      </option>
-                    ))}
-                  </select>
-                ) : field.name === "yearLevel" ? (
-                  <select
-                    id={id}
-                    name={field.name}
-                    value={values.yearLevel}
-                    onChange={changeValue}
-                    required
-                    disabled={!selectedProgram}
-                    aria-invalid={Boolean(error)}
-                    aria-describedby={error ? `${id}-error` : undefined}
-                    className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive"
-                  >
-                    <option value="">
-                      {selectedProgram
-                        ? "Select year level"
-                        : "Select a program first"}
-                    </option>
-                    {availableLevels.map((level) => (
-                      <option key={level.value} value={level.value}>
-                        {level.label}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <Input
-                    id={id}
-                    name={field.name}
-                    type="text"
-                    value={values[field.name]}
-                    onChange={changeValue}
-                    required
-                    maxLength={field.maxLength}
-                    placeholder={field.placeholder}
-                    autoComplete="off"
-                    aria-invalid={Boolean(error)}
-                    aria-describedby={
-                      [
-                        field.help ? `${id}-help` : "",
-                        error ? `${id}-error` : "",
-                      ]
-                        .filter(Boolean)
-                        .join(" ") || undefined
-                    }
-                  />
-                )}
-                {field.help && (
-                  <p
-                    id={`${id}-help`}
-                    className="text-xs leading-5 text-muted-foreground"
-                  >
-                    {field.help}
-                  </p>
-                )}
-                {error && (
-                  <p id={`${id}-error`} className="text-sm text-destructive">
-                    {error}
-                  </p>
-                )}
-              </div>
-            );
-          })}
-          <div className="space-y-2 md:col-span-2">
-            <label htmlFor="class-status" className="block text-sm font-medium">
-              Class status <span className="text-destructive">*</span>
-            </label>
-            <select
-              id="class-status"
-              name="status"
-              value={values.status}
-              onChange={changeValue}
-              required
-              aria-invalid={Boolean(errors?.status)}
-              aria-describedby={
-                errors?.status ? "class-status-error" : undefined
-              }
-              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive"
-            >
-              {classStatusOptions.map((status) => (
-                <option key={status.value} value={status.value}>
-                  {status.label}
-                </option>
-              ))}
-            </select>
-            {errors?.status && (
-              <p
-                id="class-status-error"
-                role="alert"
-                className="text-sm text-destructive"
-              >
-                {errors.status}
-              </p>
-            )}
-          </div>
+          <ClassField {...fieldProps} name="schoolYear" label="School year" placeholder="Select school year"
+            help="Select the school year for this class."
+          >
+            {generateSchoolYears({ selectedValue: values.schoolYear }).map((year) => (
+              <option key={year} value={year}>{year}</option>
+            ))}
+          </ClassField>
+          <ClassField {...fieldProps} name="term" label="Term" placeholder="Select term">
+            {availableTerms.map((term) => <option key={term.id} value={term.id}>{term.name}</option>)}
+          </ClassField>
+          <ClassField {...fieldProps} name="sectionName" label="Section name" placeholder="BSIT 1-A" />
+          <ClassField {...fieldProps} name="yearLevel" label="Year level" disabled={!selectedProgram}
+            placeholder={selectedProgram ? "Select year level" : "Select a program first"}
+          >
+            {availableLevels.map((level) => <option key={level.value} value={level.value}>{level.label}</option>)}
+          </ClassField>
+          <ClassField {...fieldProps} name="status" label="Class status" wide>
+            {classStatusOptions.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}
+          </ClassField>
         </div>
       </fieldset>
       <fieldset
@@ -827,7 +578,7 @@ export function ClassForm(props: ClassFormProps) {
             upload an Excel reference.
           </p>
           <ClassRosterImportDialog
-            students={props.students ?? []}
+            students={props.students}
             selectedIds={selectedStudents}
             disabled={pending || state.success}
             onApply={(studentIds) =>
@@ -850,7 +601,7 @@ export function ClassForm(props: ClassFormProps) {
           />
         ))}
         <ClassStudentPicker
-          students={props.students ?? []}
+          students={props.students}
           selectedIds={selectedStudents}
           disabled={pending || state.success}
           onChange={(studentIds) =>

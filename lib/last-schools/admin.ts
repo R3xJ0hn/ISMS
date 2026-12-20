@@ -1,11 +1,12 @@
 import "server-only";
 
 import { revalidatePath } from "next/cache";
+import { defaultPageSize } from "@/lib/table";
 import { requireAdmin } from "@/lib/auth";
 import type { Prisma } from "@/lib/generated/prisma/client";
 import { SchoolType } from "@/lib/generated/prisma/enums";
 import { prisma } from "@/lib/prisma";
-import { addressSelect } from "@/lib/admission/records";
+import { lastSchoolSelect } from "@/lib/admission/records";
 import { findMatchingLastSchool, resolveLastSchool, runLastSchoolTransaction } from "@/lib/admission/last-school-store";
 import { hasCompleteLastSchoolIdentity } from "@/lib/admission/last-school-identity";
 import { addressDataFromProfile, lastSchoolDataFromProfile, normalizeStudentUpdateInput, studentUpdateFields, type UpdateStudentRecordInput } from "@/lib/admission/student-fields";
@@ -13,9 +14,7 @@ import { capitalizeInputText, enumIncludes, formatAddress, formatStudentName, pa
 import type { LastSchoolField, LastSchoolFormRecord, LastSchoolFormState, LastSchoolStudentsPage, LastSchoolTableRow } from "./types";
 
 const schoolSelect = {
-  id: true, schoolName: true, schoolId: true, shortName: true, schoolType: true, addressId: true,
-  verificationStatus: true, reviewedAt: true, createdAt: true,
-  address: { select: addressSelect },
+  ...lastSchoolSelect, id: true, addressId: true, reviewedAt: true, createdAt: true,
 } as const satisfies Prisma.LastSchoolSelect;
 type SchoolRecord = Prisma.LastSchoolGetPayload<{ select: typeof schoolSelect }>;
 const fieldLimits = { schoolName: 255, shortName: 80, street: 160, barangay: 120, city: 120, province: 120, postalCode: 20 } as const;
@@ -62,7 +61,7 @@ export async function getManagedLastSchoolStudents(schoolId: string, search: {
 
   const query = sanitizeInputText(typeof search.query === "string" ? search.query : "").slice(0, 120).trim();
   const requestedPage = typeof search.page === "string" ? parsePositiveSafeInteger(search.page) ?? 1 : 1;
-  const pageSize = 50;
+  const pageSize = defaultPageSize;
   const where: Prisma.AdmissionApplicationWhereInput = {
     lastSchoolId: id,
     ...(query ? { AND: query.split(/\s+/).map((term) => {

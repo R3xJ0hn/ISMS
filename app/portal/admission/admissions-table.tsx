@@ -4,25 +4,16 @@ import { useId, useMemo, useState } from "react";
 import { AdmittedStudentActions } from "./admitted-student-actions";
 import { AdmissionBranchFilter, ApplicationStatusSelect } from "./admission-controls";
 import { InteractivePortalTable, type InteractiveTableColumn } from "@/components/portal/interactive-table";
-import { studentColumns } from "@/components/portal/student-columns";
+import { studentColumns, type StudentApplicationSummary } from "@/components/portal/student-columns";
 import { formatAcademicLevel } from "@/lib/academic-levels";
 import { getApplicationStatusLabel, getApplicationStatusRank } from "@/lib/admission/status";
-import { ApplicationStatus, type AcademicLevel, type ApplicantType } from "@/lib/generated/prisma/enums";
+import { ApplicationStatus } from "@/lib/generated/prisma/enums";
 import { formatStudentName } from "@/lib/utils";
 
-export type AdmissionTableRow = {
-  id: string;
-  applicantType: ApplicantType;
+export type AdmissionTableRow = StudentApplicationSummary & {
   applicationStatus: ApplicationStatus;
   submittedAt: string | null;
   submittedDate: string;
-  academicLevel: AcademicLevel;
-  program: { label: string };
-  student: Parameters<typeof formatStudentName>[0] & {
-    email: string;
-    phone: string | null;
-    studentNumber: string | null;
-  };
 };
 
 const applicationStatuses = [ApplicationStatus.updated, ApplicationStatus.reviewing, ApplicationStatus.approved, ApplicationStatus.rejected];
@@ -31,10 +22,10 @@ const tableStatus = (status: ApplicationStatus) => status === ApplicationStatus.
 const filterSelectClassName = "h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring sm:flex-none";
 
 const columns: InteractiveTableColumn<AdmissionTableRow>[] = [
-  { ...studentColumns.student, className: "min-w-48", sortValue: (row) => formatStudentName(row.student) },
-  { ...studentColumns.studentNumber, className: "whitespace-nowrap text-muted-foreground", sortValue: (row) => row.student.studentNumber },
-  { ...studentColumns.program, className: "min-w-44", sortValue: (row) => `${row.program.label} ${formatAcademicLevel(row.academicLevel)}` },
-  { ...studentColumns.contact, className: "max-w-64 break-all", sortValue: (row) => row.student.email },
+  studentColumns.student,
+  studentColumns.studentNumber,
+  studentColumns.program,
+  studentColumns.contact,
   {
     header: "Status",
     sortValue: (row) => getApplicationStatusRank(row.applicationStatus),

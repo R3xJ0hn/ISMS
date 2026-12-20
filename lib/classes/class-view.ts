@@ -49,7 +49,7 @@ export async function getManagedClassView(classId: string, includeCrossMatch = f
     }
   }
   if (includeCrossMatch) {
-    crossMatch = await getClassRosterComparison(record.spreadsheetUrl, record.students.map(({ student }) => student));
+    crossMatch = await getClassRosterComparison(record.spreadsheetUrl, record.students.map(({ student }) => student), { studentRecordLinks: true });
   }
   return { record: {...record,term:record.academicTerm.name,calendar:getClassCalendar(record)}, crossMatch, summary };
 }
