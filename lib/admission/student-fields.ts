@@ -1,10 +1,12 @@
-import { CivilStatus, Gender, SchoolType } from "@/lib/generated/prisma/enums";
+import { CivilStatus, Gender, SchoolType, StudentStatus } from "@/lib/generated/prisma/enums";
 import { capitalizeInputText, normalizeEmail, nullableInputText, optionalText, sanitizeInputText, enumIncludes } from "@/lib/utils";
 import { parseDateInput, validateEmail, validatePhone } from "@/lib/validation";
 import type { LastSchoolIdentity } from "./last-school-identity";
 
 export const NEW_STUDENT = "New Student";
 export const EXISTING_STUDENT = "Existing Student";
+export const studentStatuses = Object.values(StudentStatus);
+export const historicalStatuses = studentStatuses.filter((status) => status !== "Active");
 
 // The public application uses snake case; record edit forms use these camel case keys.
 export const studentSubmissionFields = {
@@ -154,7 +156,7 @@ export function lastSchoolDataFromProfile(input: UpdateStudentRecordInput) {
   };
 }
 
-export function studentDataFromProfile(input: UpdateStudentRecordInput, birthDate: Date) {
+export function studentDataFromProfile(input: UpdateStudentRecordInput, birthDate: Date | null) {
   input = normalizeStudentUpdateInput(input);
   return {
     firstName: input.firstName,

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadModule } from "./load-module";
 import { Prisma } from "../lib/generated/prisma/client";
-import { canEnrollRosterRow, compareClassRoster, type DatabaseRosterStudent } from "../lib/classes/roster-cross-match";
+import { canAdmitRosterRow, canEnrollRosterRow, compareClassRoster, type DatabaseRosterStudent } from "../lib/classes/roster-cross-match";
 import { normalizeSpreadsheetUrl, parseClassForm } from "../lib/classes/validation";
 import { visibleClassTeacherWhere } from "../lib/teachers/records";
 import { parseRecordId, readFormRecordIds, readSingleFormValue } from "../lib/utils";
@@ -84,7 +84,7 @@ function harness() {
     "@/lib/teachers/records": { visibleClassTeacherWhere },
     "@/lib/utils": { parseRecordId, readSingleFormValue },
     "./validation": { normalizeSpreadsheetUrl },
-    "./roster-cross-match": { canEnrollRosterRow, compareClassRoster },
+    "./roster-cross-match": { canAdmitRosterRow, canEnrollRosterRow, compareClassRoster },
     "./roster-data": { getRosterDatabaseStudents: dbStudents, rosterStudentSelection: {} },
     "./spreadsheet": { getClassRoster: async (url: string) => {
       events.push("read-sheet"); assert.equal(url, sheetUrl);
@@ -110,7 +110,7 @@ function harness() {
   };
   modules["./cache"] = loadModule("../lib/classes/cache.ts", modules);
   const service = loadModule<typeof actions>("../lib/classes/roster-actions.ts", modules, { Date, console: { error() {} } });
-  return { service, state, events, paths, tags, denial, get transactionOptions() { return transactionOptions; } };
+  return { service, state, events, paths, tags, denial, tx: tx as unknown as Prisma.TransactionClient, get transactionOptions() { return transactionOptions; } };
 }
 
 function form(operation = "enroll", studentId = "2") {
@@ -118,6 +118,30 @@ function form(operation = "enroll", studentId = "2") {
   for (const [key, value] of Object.entries({ classId: "51", studentId, operation, expectedSpreadsheetUrl: sheetUrl })) data.set(key, value);
   return data;
 }
+
+test("historical admission can only enroll a unique, still-missing sheet number in an unlocked class", async () => {
+  const data = form();
+  data.set("sheetRow", "13");
+  for (const scenario of ["valid", "locked", "changed number", "already saved", "duplicate", "lost permission"]) {
+    const { service, state, tx, events } = harness();
+    state.rows.push({ rowNumber: 13, studentNumber: "0004", studentName: "Lim, Daniel" });
+    if (scenario === "duplicate") state.rows.push({ ...state.rows[2], rowNumber: 14 });
+    if (scenario === "lost permission") state.denyAt = 2;
+    if (scenario === "locked") state.afterSheet = () => { state.record.status = "locked"; };
+    if (scenario === "already saved") state.afterSheet = () => state.candidates.push(person(4n, "0004", "Daniel", "Lim"));
+    const prepare = async () => {
+      const enrollment = await service.prepareHistoricalEnrollment(data, scenario === "changed number" ? "0005" : "0004");
+      assert.equal(enrollment.id, 51n);
+      await enrollment.check(tx);
+    };
+    if (scenario === "valid") {
+      await prepare();
+      assert.deepEqual(events, ["authorize", "read-class", "read-sheet", "authorize", "lock-class", "reread-class", "compare-in-transaction"]);
+    } else {
+      await assert.rejects(prepare, /locked|changed|administrator access/, scenario);
+    }
+  }
+});
 
 test("cross-match enrollment authorizes before every read and reauthorizes after the sheet responds", async () => {
   const denied = harness(); denied.state.denyAt = 1;

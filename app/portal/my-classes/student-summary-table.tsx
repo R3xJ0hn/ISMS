@@ -18,6 +18,44 @@ import {
   getClassGradeSortValue,
 } from "@/lib/classes/presentation";
 
+export function AssignedStudentTable({ roster, classId }: { roster: ClassRosterProfile[]; classId: string }) {
+  return (
+    <section aria-label="Class roster" className="overflow-hidden rounded-xl border bg-card shadow-sm">
+      <InteractivePortalTable
+        rows={roster}
+        rowKey={(student) => student.id}
+        searchValue={({ name, studentNumber }) => `${name} ${studentNumber ?? ""}`}
+        searchLabel="Search enrolled students"
+        searchPlaceholder="Name or student number"
+        toolbarControls={false}
+        initialSort={{ column: "Student", direction: "asc" }}
+        rowLabel="students"
+        emptyTitle="No students enrolled in this class"
+        className="table-fixed"
+        cellClassName="px-3 py-3 align-middle wrap-anywhere"
+        columns={[
+          {
+            header: "Student",
+            sortValue: (student) => student.name,
+            cell: ({ id, name, imageUrl }) => (
+              <Link href={`/portal/my-classes/${classId}/students/${id}`} prefetch={false}
+                className="block w-fit max-w-full rounded-md hover:text-primary focus-visible:ring-2 focus-visible:ring-ring">
+                <StudentIdentity id={id} name={name} imageUrl={imageUrl} />
+              </Link>
+            ),
+          },
+          {
+            header: "Student number",
+            headerClassName: "w-1/3 px-2 [&_button]:whitespace-normal",
+            sortValue: (student) => student.studentNumber,
+            cell: (student) => student.studentNumber || "Not assigned",
+          },
+        ]}
+      />
+    </section>
+  );
+}
+
 function summaryColumns(
   profiles: ReadonlyMap<string, ClassRosterProfile>,
   classId: string,

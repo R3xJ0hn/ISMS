@@ -175,6 +175,24 @@ test("failed saves do not navigate, and ordinary Add Student retains its default
   assert.equal(ordinary.refreshes, 0);
 });
 
+test("inline Admit preserves the cross-match route and refreshes only after a successful admission", async () => {
+  for (const success of [true, false]) {
+    const subject = formHarness(success);
+    const trigger = React.createElement("button", { type: "button" }, "Admit");
+    let requests = 0;
+    const tree = subject.modal({ options, defaults, spreadsheetContext: context, trigger, onOpen: () => { requests++; } });
+    assert.equal(tree.props.trigger, trigger);
+    assert.equal(tree.props.open, false);
+    assert.equal(requests, 0);
+    tree.props.onOpenChange(true);
+    assert.equal(requests, 1);
+    assert.equal(subject.saves, 0);
+    await subject.actions[0]({ success: false, message: "" }, new FormData());
+    assert.deepEqual(subject.routes, []);
+    assert.equal(subject.refreshes, success ? 1 : 0);
+  }
+});
+
 test("public and update forms use the same student field map", () => {
   const publicIds = Object.values(detailsSteps).flatMap(({ sections }) => sections.flatMap(({ fields }) => fields.map(({ id }) => id)));
   assert.deepEqual(publicIds.sort(), Object.values(studentFields.studentSubmissionFields).sort());

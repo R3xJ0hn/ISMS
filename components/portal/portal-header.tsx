@@ -12,6 +12,7 @@ type HeaderContent = {
   title: string;
   description: string;
   children?: ReactNode;
+  inlineActions?: boolean;
   backHref?: string;
   backLabel?: string;
 };
@@ -58,13 +59,15 @@ export function PortalHeader() {
         <h1 className="truncate text-base font-semibold tracking-tight text-foreground md:text-lg" title={content?.title}>{content?.title ?? "Portal"}</h1>
         {content?.description && <p className="mt-0.5 line-clamp-2 text-xs leading-5 text-muted-foreground" title={content.description}>{content.description}</p>}
       </div>
-      {content?.children && <div key={content.owner} data-portal-header-actions className="flex w-full min-w-0 flex-wrap items-center gap-2 border-t border-border/60 pt-3 lg:ml-auto lg:w-auto lg:max-w-[45%] lg:border-0 lg:pt-0 [&>div]:min-w-0 [&>div]:flex-wrap">{content.children}</div>}
+      {content?.children && <div key={content.owner} data-portal-header-actions className={content.inlineActions
+        ? "ml-auto flex shrink-0 items-center gap-2"
+        : "flex w-full min-w-0 flex-wrap items-center gap-2 border-t border-border/60 pt-3 lg:ml-auto lg:w-auto lg:max-w-[45%] lg:border-0 lg:pt-0 [&>div]:min-w-0 [&>div]:flex-wrap"}>{content.children}</div>}
     </header>
   );
 }
 
 /** The classroom layout has no registration provider and retains its inline heading. */
-export function PortalPageHeading({ label, title, description, children, backHref, backLabel }: HeaderContent & { label?: ReactNode }) {
+export function PortalPageHeading({ label, title, description, children, inlineActions, backHref, backLabel }: HeaderContent & { label?: ReactNode }) {
   const registration = useContext(RegistrationContext);
   const owner = useId();
   // App Router keys page segments. Retained outgoing pages keep their original path.
@@ -72,8 +75,8 @@ export function PortalPageHeading({ label, title, description, children, backHre
   const register = registration?.register;
   useLayoutEffect(() => {
     if (!register || !pagePath) return;
-    return register(owner, pagePath, { title, description, children, backHref, backLabel });
-  }, [register, owner, pagePath, title, description, children, backHref, backLabel]);
+    return register(owner, pagePath, { title, description, children, inlineActions, backHref, backLabel });
+  }, [register, owner, pagePath, title, description, children, inlineActions, backHref, backLabel]);
   if (registration) return null;
   return (
     <section className="flex flex-col gap-2">

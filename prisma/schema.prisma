@@ -60,6 +60,14 @@ enum ApplicantType {
   existing
 }
 
+enum StudentStatus {
+  Active
+  Graduated
+  Withdrawn
+  Transferred
+  Inactive
+}
+
 enum ApplicationStatus {
   draft
   submitted
@@ -447,17 +455,18 @@ model ProgramGroup {
 model Student {
   id              BigInt       @id @default(autoincrement())
   studentNumber   String?      @unique @map("student_number") @db.Text
+  studentStatus   StudentStatus @default(Active) @map("student_status")
   firstName       String       @map("first_name") @db.Text
   lastName        String       @map("last_name") @db.Text
   middleName      String?      @map("middle_name") @db.Text
   suffix          String?      @db.Text
-  birthDate       DateTime     @map("birth_date") @db.Date
+  birthDate       DateTime?    @map("birth_date") @db.Date
   gender          Gender?
   civilStatus     CivilStatus? @map("civil_status")
   citizenship     String?      @db.Text
   birthplace      String?      @db.Text
   religion        String?      @db.Text
-  email           String       @unique @db.Text
+  email           String?      @unique @db.Text
   userImage       String?      @map("user_image") @db.Text
   phone           String?      @db.Text
   facebookAccount String?      @map("facebook_account") @db.Text

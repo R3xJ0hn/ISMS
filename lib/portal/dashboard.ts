@@ -31,9 +31,11 @@ export async function getAdminDashboard(): Promise<AdminDashboardData> {
   const [statusGroups, recentApplications, portalAccounts, pendingSchools, academics] = await Promise.all([
     prisma.admissionApplication.groupBy({
       by: ["applicationStatus"],
+      where: { student: { studentStatus: "Active" } },
       _count: { _all: true },
     }),
     prisma.admissionApplication.findMany({
+      where: { student: { studentStatus: "Active" } },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: 5,
       select: {

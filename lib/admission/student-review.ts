@@ -148,7 +148,7 @@ export async function saveStudentAdmissionReview(formData: FormData): Promise<St
 
       saveStage = "load-student";
       const students = await tx.student.findMany({
-        where: { email: literalInsensitiveEquality(normalizeEmail(account.email)) }, select: reviewSelect, take: 2,
+        where: { studentStatus: "Active", email: literalInsensitiveEquality(normalizeEmail(account.email)) }, select: reviewSelect, take: 2,
       });
       const student = students.length === 1 ? students[0] : null;
       const application = student?.applications[0];

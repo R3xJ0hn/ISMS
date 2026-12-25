@@ -107,7 +107,7 @@ function studentInformation(student: StudentRecord, accountImage: string | null 
     userImage: student.userImage?.trim() || accountImage?.trim() || null,
     studentNumber: student.studentNumber,
     personal: {
-      birthDate: formatDateInput(student.birthDate),
+      birthDate: student.birthDate ? formatDateInput(student.birthDate) : null,
       birthplace: student.birthplace,
       gender: student.gender,
       civilStatus: student.civilStatus,
@@ -174,7 +174,7 @@ export async function getMyInformation(): Promise<MyInformation> {
   const identity = await findStudentByEmail(email, { id: true });
   if (!identity) return information;
   const student = await prisma.student.findFirst({
-    where: { id: identity.id, email: literalInsensitiveEquality(email) }, select: studentSelection,
+    where: { id: identity.id, studentStatus: "Active", email: literalInsensitiveEquality(email) }, select: studentSelection,
   });
   if (!student) return information;
   let accountImage: string | null = null;

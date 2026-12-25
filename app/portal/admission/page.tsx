@@ -45,6 +45,7 @@ export default async function AdmissionPage({ searchParams }: AdmissionPageProps
     prisma.admissionApplication.findMany({
       where: {
         applicationStatus: { not: ApplicationStatus.approved },
+        student: { studentStatus: "Active" },
         ...(selectedBranchId ? { branchId: selectedBranchId } : {}),
       },
       orderBy: [{ submittedAt: "desc" }, { createdAt: "desc" }],

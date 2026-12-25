@@ -6,7 +6,7 @@ import { requireSuperAdmin } from "@/lib/auth";
 import { getEmployeeFullName } from "@/lib/employees/names";
 import { prisma } from "@/lib/prisma";
 import { getRosterDatabaseStudents, rosterStudentSelection } from "./roster-data";
-import { compareClassRoster, type DatabaseRosterStudent } from "./roster-cross-match";
+import { compareClassRoster, rosterReviewSummary, type DatabaseRosterStudent } from "./roster-cross-match";
 import { getClassRoster, type ClassRosterResult } from "./spreadsheet";
 import { rosterCacheTag } from "./cache";
 import { getSpreadsheetId } from "./validation";
@@ -95,13 +95,9 @@ export async function getClassRosterReviewReport({ refresh = false }: { refresh?
     if (!databaseStudents) return { ...review, state: "unavailable", message: databaseUnavailableMessage };
     try {
       const comparison = compareClassRoster(snapshot.result.students, databaseStudents, record.students.map(({ student }) => student.id.toString()));
-      const attention = comparison.missingStudents.length > 0 || comparison.rows.some((row) => row.issues.some((issue) => issue !== "name_mismatch"));
       return {
         ...review, state: comparison.issueCount ? "needs_review" : "matched",
-        severity: comparison.issueCount ? attention ? "attention" : "warning" : null,
-        issueCount: comparison.issueCount, issueRows: comparison.rows.filter((row) => row.issues.length).length,
-        missingStudents: comparison.missingStudents.length,
-        nameDifferences: comparison.rows.filter((row) => row.issues.includes("name_mismatch")).length,
+        ...rosterReviewSummary(comparison),
       };
     } catch { return { ...review, state: "unavailable", message: databaseUnavailableMessage }; }
   });

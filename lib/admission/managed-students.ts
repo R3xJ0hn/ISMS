@@ -43,7 +43,7 @@ export async function getAdmittedStudentDetails(applicationId: string) {
 /** Both editors use the same data. Only Admissions may open unapproved applications. */
 export async function getStudentEditor(applicationId: string, source: "students" | "admission") {
   const application = await getManagedStudentApplication(applicationId, { approvedOnly: source === "students" });
-  if (!application) return null;
+  if (!application || (source === "admission" && application.student.studentStatus !== "Active")) return null;
 
   const [options, lastSchools, userImage] = await Promise.all([
     getPortalAdmissionOptions(true),

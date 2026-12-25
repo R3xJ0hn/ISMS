@@ -6,10 +6,13 @@ import { Button } from "@/components/ui/button";
 import { SearchField } from "@/components/portal/search-field";
 import { PortalTable, type PortalTableColumn } from "./data-table";
 import { PortalEmptyState } from "./page-header";
+import { cn } from "@/lib/utils";
 import { defaultPageSize, filterTableRows, paginateTableRows, sortTableRows, type TableSortDirection, type TableSortValue } from "@/lib/table";
 
 export type InteractiveTableColumn<T> = PortalTableColumn<T> & {
   sortValue?: (row: T) => TableSortValue;
+  sortLabel?: string;
+  headerActions?: ReactNode;
 };
 
 type TableSort = { column: string; direction: TableSortDirection };
@@ -22,7 +25,8 @@ export type TableGrouping<T> = {
 
 export function InteractivePortalTable<T>({
   rows, columns, rowKey, searchValue, searchLabel = "Search table", searchPlaceholder = "Search...",
-  initialSort, className, cellClassName, rowLabel = "records", emptyTitle = "No records found", toolbarControls,
+  initialSort, className, cellClassName, searchContainerClassName, rowLabel = "records", emptyTitle = "No records found",
+  emptyDescription = "Records will appear here when they are available.", toolbarControls,
   toolbarLayout = "wrap", resetKey, resetBehavior = "all", grouping, sortSelectClassName,
 }: {
   rows: T[];
@@ -31,11 +35,13 @@ export function InteractivePortalTable<T>({
   searchValue: (row: T) => string;
   searchLabel?: string;
   searchPlaceholder?: string;
+  searchContainerClassName?: string;
   initialSort?: TableSort;
   className?: string;
   cellClassName?: string;
   rowLabel?: string;
   emptyTitle?: string;
+  emptyDescription?: string;
   toolbarControls?: ReactNode;
   toolbarLayout?: "wrap" | "single-row";
   resetKey?: string;
@@ -94,29 +100,41 @@ export function InteractivePortalTable<T>({
     const active = sort?.column === column.header;
     const ascending = active && sort.direction === "asc";
     const Icon = active ? ascending ? ArrowUp : ArrowDown : ArrowUpDown;
+    const sortButton = (
+      <button
+        type="button"
+        aria-label={`Sort by ${column.header} ${ascending ? "descending" : "ascending"}`}
+        className="flex w-full items-center gap-2 whitespace-nowrap rounded-sm text-left uppercase transition hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+        onClick={() => {
+          setSort({ column: column.header, direction: ascending ? "desc" : "asc" });
+          changePage(0);
+        }}
+      >
+        {column.headerContent ?? column.header}<Icon className="size-3.5 shrink-0" aria-hidden="true" />
+      </button>
+    );
     return {
       ...column,
       sortDirection: active ? ascending ? "ascending" : "descending" : "none",
-      headerContent: (
-        <button
-          type="button"
-          aria-label={`Sort by ${column.header} ${ascending ? "descending" : "ascending"}`}
-          className="flex w-full items-center gap-2 whitespace-nowrap rounded-sm text-left uppercase transition hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-          onClick={() => {
-            setSort({ column: column.header, direction: ascending ? "desc" : "asc" });
-            changePage(0);
-          }}
-        >
-          {column.header}<Icon className="size-3.5 shrink-0" aria-hidden="true" />
-        </button>
-      ),
+      headerContent: column.headerActions ? (
+        <div className="flex items-center justify-between gap-1">
+          {sortButton}
+          {column.headerActions}
+        </div>
+      ) : sortButton,
     };
   });
 
   return (
     <>
       <div className={toolbarLayout === "single-row" ? "grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-3 border-b border-border p-4 @4xl:flex" : "flex flex-wrap items-center justify-between gap-3 border-b border-border p-4"}>
-        <div className={toolbarLayout === "single-row" ? `relative w-full min-w-0 @4xl:w-56 @4xl:shrink-0 ${sortSelectClassName ? "" : "col-span-2"}` : toolbarControls ? "relative w-full min-w-0 sm:w-auto sm:min-w-56 sm:max-w-md sm:flex-1" : "relative w-full sm:max-w-sm"}>
+        <div className={cn(
+          "relative w-full",
+          toolbarLayout === "single-row"
+            ? `min-w-0 @4xl:w-56 @4xl:shrink-0 ${sortSelectClassName ? "" : "col-span-2"}`
+            : toolbarControls ? "min-w-0 sm:w-auto sm:min-w-56 sm:max-w-md sm:flex-1" : "sm:max-w-sm",
+          searchContainerClassName,
+        )}>
           <SearchField label={searchLabel} placeholder={searchPlaceholder} value={query}
             onChange={(value) => { setQuery(value); changePage(0); }} />
         </div>
@@ -128,7 +146,7 @@ export function InteractivePortalTable<T>({
             onChange={(event) => { setSort(JSON.parse(event.target.value) as TableSort); changePage(0); }}>
             {!sort && <option value="" disabled>Sort by...</option>}
             {columns.filter((column) => column.sortValue).flatMap((column) => (["asc", "desc"] as const).map((direction) => (
-              <option key={`${column.header}-${direction}`} value={JSON.stringify({ column: column.header, direction })}>{column.header} {direction === "asc" ? "↑" : "↓"}</option>
+              <option key={`${column.header}-${direction}`} value={JSON.stringify({ column: column.header, direction })}>{column.sortLabel ?? column.header} {direction === "asc" ? "↑" : "↓"}</option>
             )))}
           </select>
         </div>}
@@ -138,7 +156,7 @@ export function InteractivePortalTable<T>({
         scrollAreaRef={scrollAreaRef} scrollAreaLabel={`${rowLabel} table`} scrollAreaClassName="max-h-[min(60vh,36rem)] overflow-auto overscroll-contain focus-visible:outline-2 focus-visible:outline-ring" stickyHeader
         rowGroup={grouping ? (row) => ({ key: grouping.key(row), label: grouping.label(row), count: groupCounts.get(grouping.key(row)) ?? 0 }) : undefined}
         rowLabel={rowLabel}
-        emptyState={<PortalEmptyState title={rows.length ? "No matches found" : emptyTitle} description={rows.length ? "Try another search or clear the search field." : "Records will appear here when they are available."} />}
+        emptyState={<PortalEmptyState title={rows.length ? "No matches found" : emptyTitle} description={rows.length ? "Try another search or clear the search field." : emptyDescription} />}
       />
       <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border p-4">
         <p role="status" className="text-sm text-muted-foreground">

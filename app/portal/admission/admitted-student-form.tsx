@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BadgeCheck, FileSpreadsheet, Plus, UploadCloud } from "lucide-react";
-import { useActionState, useEffect, useId, useRef, useState } from "react";
+import { useActionState, useEffect, useId, useRef, useState, type ReactElement } from "react";
 
 import {
   addAdmittedStudentAction,
@@ -19,7 +19,7 @@ import {
   type AdmissionOptions,
 } from "@/app/portal/admission/admission-ui";
 import type { AdmittedStudentPayload } from "@/lib/admission/records";
-import { isCapitalizedStudentField, lastSchoolFieldsFromRecord, normalizeStudentField, studentUpdateFields, type StudentUpdateField } from "@/lib/admission/student-fields";
+import { historicalStatuses, studentStatuses, isCapitalizedStudentField, lastSchoolFieldsFromRecord, normalizeStudentField, studentUpdateFields, type StudentUpdateField } from "@/lib/admission/student-fields";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useActionToast, usePortalFormFeedback, usePreservedFormDraft } from "@/components/portal/toasts";
@@ -37,6 +37,8 @@ export type SpreadsheetAdmissionContext = {
   classId: string;
   classCode: string;
   studentName: string;
+  sheetRow?: number;
+  spreadsheetUrl?: string;
 };
 
 const initialState = { success: false, message: "" } satisfies AddAdmittedStudentState;
@@ -70,6 +72,36 @@ const personalFields: StudentField[] = [
 const addFieldNames = new Set([
   "studentNumber", "email", "firstName", "lastName", "birthDate", "gender", "birthplace", "phone",
 ]);
+
+const historicalRequired = new Set(["studentNumber", "firstName", "lastName"]);
+const historicalFields = personalFields.filter(({ name }) => addFieldNames.has(name) || name === "middleName" || name === "suffix")
+  .map((field) => ({ ...field, required: historicalRequired.has(field.name) }));
+
+function RecordTypeFields({ historical, onChange, bulk = false }: {
+  historical: boolean; onChange: (historical: boolean) => void; bulk?: boolean;
+}) {
+  return (
+    <div className="grid gap-3 rounded-lg border bg-muted/30 p-4 sm:grid-cols-2">
+      <AdmissionField label="Record type" required>
+        <AdmissionSelect name="recordType" value={historical ? "historical" : "regular"}
+          onChange={(event) => onChange(event.target.value === "historical")}>
+          <option value="regular">Regular admission</option>
+          <option value="historical">Historical student</option>
+        </AdmissionSelect>
+      </AdmissionField>
+      {historical && <>
+        <AdmissionField label={bulk ? "Default student status" : "Student status"} required>
+          <AdmissionSelect name="studentStatus" defaultValue="Inactive" required>
+            {historicalStatuses.map((status) => <option key={status}>{status}</option>)}
+          </AdmissionSelect>
+        </AdmissionField>
+        <p className="text-xs leading-5 text-slate-600 sm:col-span-2">
+          Saves directly to Manage Students. Email and birth date are optional. No account or email will be created or sent.
+        </p>
+      </>}
+    </div>
+  );
+}
 
 function addressFields(prefix: "address" | "lastSchool"): StudentField[] {
   return [
@@ -121,11 +153,13 @@ function AdmissionProgramFields({
   student,
   defaults,
   requiredFields = true,
+  historical = false,
 }: {
   options: AdmissionOptions;
   student?: AdmittedStudentEditRecord;
   defaults?: AdmittedStudentDefaults;
   requiredFields?: boolean;
+  historical?: boolean;
 }) {
   const [programId, setProgramId] = useState(student?.programId ?? defaults?.programId ?? "");
   const [levelValue, setLevelValue] = useState<string>(student?.academicLevel ?? defaults?.academicLevel ?? "");
@@ -143,14 +177,14 @@ function AdmissionProgramFields({
 
   return (
     <div className="grid gap-4 md:grid-cols-2">
-      <AdmissionField label="Applicant type" required={Boolean(student) && requiredFields}>
+      {!historical && <AdmissionField label="Applicant type" required={Boolean(student) && requiredFields}>
         <AdmissionSelect name="applicantType" value={applicantType} onChange={(event) => setApplicantType(event.target.value)} required={requiredFields}>
           {!student || !requiredFields ? <option value="">{student ? "Keep current applicant type" : "Select applicant type"}</option> : null}
           <option value="new">New</option>
           <option value="existing">Existing</option>
         </AdmissionSelect>
-      </AdmissionField>
-      <AdmissionField label="Branch" required={Boolean(student) && requiredFields}>
+      </AdmissionField>}
+      <AdmissionField label="Branch" required={requiredFields}>
         <AdmissionSelect name="branchId" value={branchId} onChange={(event) => setBranchId(event.target.value)} required={requiredFields}>
           {!student || !requiredFields ? <option value="">{student ? "Keep current branch" : "Select branch"}</option> : null}
           {options.branches.map((branch) => (
@@ -158,7 +192,7 @@ function AdmissionProgramFields({
           ))}
         </AdmissionSelect>
       </AdmissionField>
-      <AdmissionField label="Program" required={Boolean(student) && requiredFields}>
+      <AdmissionField label="Program" required={requiredFields}>
         <AdmissionSelect
           name="programId"
           value={programId}
@@ -178,7 +212,7 @@ function AdmissionProgramFields({
           ))}
         </AdmissionSelect>
       </AdmissionField>
-      <AdmissionField label="Academic level" required={Boolean(student) && requiredFields}>
+      <AdmissionField label="Academic level" required={requiredFields}>
         <AdmissionSelect name="academicLevel" value={academicLevel} onChange={(event) => setLevelValue(event.target.value)} required={requiredFields}>
           <option value="">{student && !requiredFields ? "Keep current academic level" : programId ? "Select academic level" : "Select program first"}</option>
           {levels.map((level) => <option key={level.value} value={level.value}>{level.label}</option>)}
@@ -210,7 +244,7 @@ function StudentFields({ fields, student, defaults, requiredFields = true, readO
       <AdmissionField
         key={name}
         label={label}
-        required={Boolean(student) && requiredFields && required}
+        required={requiredFields && required}
         className={!student && (name === "birthDate" || name === "gender") ? "md:col-span-2" : undefined}
       >
         {selectChoices && !readOnly ? (
@@ -219,7 +253,7 @@ function StudentFields({ fields, student, defaults, requiredFields = true, readO
             {selectChoices.map((choice) => <option key={choice} value={choice}>{choice}</option>)}
           </AdmissionSelect>
         ) : (
-          <><Input name={name} type={type} value={values[name]} readOnly={readOnly} required={requiredFields && required} aria-describedby={emailHintId}
+          <><Input name={name} type={type} value={values[name] ?? ""} readOnly={readOnly} required={requiredFields && required} aria-describedby={emailHintId}
             onChange={(event) => setValues((current) => ({ ...current, [name]: event.target.value }))}
             onBlur={(event) => {
               const value = normalizeStudentFormField(name, event.currentTarget.value);
@@ -330,16 +364,21 @@ function VerifiedSchoolMark() {
   return <span role="status" className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300"><BadgeCheck aria-hidden="true" className="size-3.5" />Verified school</span>;
 }
 
-export function AddAdmittedStudentModal({ options, lastSchools = [], lastSchoolsError, defaults, openInitially = false, spreadsheetContext }: {
-  options: AdmissionOptions;
+export function AddAdmittedStudentModal({ options, lastSchools = [], lastSchoolsError, defaults, openInitially = false, spreadsheetContext, trigger, onOpen, optionsError }: {
+  options: AdmissionOptions | null;
   lastSchools?: AdmissionLastSchool[];
   lastSchoolsError?: string;
   defaults?: AdmittedStudentDefaults;
   openInitially?: boolean;
   spreadsheetContext?: SpreadsheetAdmissionContext;
+  trigger?: ReactElement;
+  onOpen?: () => void;
+  optionsError?: boolean;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(openInitially);
+  const [historical, setHistorical] = useState(false);
+  const enroll = historical && spreadsheetContext?.sheetRow && spreadsheetContext.spreadsheetUrl;
   const [photoValid, setPhotoValid] = useState(true);
   const [lastSchoolId, setLastSchoolId] = useState("");
   const formRef = usePreservedFormDraft();
@@ -350,7 +389,7 @@ export function AddAdmittedStudentModal({ options, lastSchools = [], lastSchools
         setOpen(false);
         setLastSchoolId("");
         if (spreadsheetContext) {
-          router.push(`/portal/classes/${spreadsheetContext.classId}?tab=cross-match`);
+          if (openInitially) router.push(`/portal/classes/${spreadsheetContext.classId}?tab=cross-match`);
           router.refresh();
         }
       }
@@ -364,23 +403,40 @@ export function AddAdmittedStudentModal({ options, lastSchools = [], lastSchools
   return (
     <AdmissionModal
       open={open}
-      onOpenChange={(nextOpen) => { setOpen(nextOpen); if (nextOpen) setPhotoValid(true); }}
-      trigger={<Button type="button"><Plus />Add Student</Button>}
+      onOpenChange={(nextOpen) => {
+        setOpen(nextOpen);
+        if (nextOpen) {
+          setHistorical(false);
+          setPhotoValid(true);
+          setLastSchoolId("");
+          onOpen?.();
+        }
+      }}
+      trigger={trigger ?? <Button type="button"><Plus />Add Student</Button>}
       title={spreadsheetContext ? "Admit spreadsheet student" : "Add Admitted Student"}
       description="Enter the student details to add them to admissions."
     >
-      <form ref={formRef} action={formAction} className="space-y-4 overflow-y-auto p-5">
+      {open && (options ? <form ref={formRef} action={formAction} className="space-y-4 overflow-y-auto p-5">
         {spreadsheetContext && <div className="space-y-2 rounded-lg border border-violet-200 bg-violet-50/60 p-4 text-sm text-violet-950">
-          <p className="font-medium">From {spreadsheetContext.classCode}{spreadsheetContext.studentName ? `: ${spreadsheetContext.studentName}` : ""}</p>
-          <p className="leading-6">Confirm and complete the student&apos;s personal details. Names are not split automatically from the spreadsheet. Saving adds an admission record, then returns to cross-match so you can enroll the student in the class.</p>
+          <p className="wrap-anywhere font-medium">{spreadsheetContext.classCode}{spreadsheetContext.studentName ? ` · ${spreadsheetContext.studentName}` : ""}</p>
+          <p className="leading-6">Names are not split automatically. {enroll ? "Confirm the name and number before enrolling this student." : "Complete the student’s details, then select Enroll in cross-match after saving."}</p>
         </div>}
         <fieldset disabled={pending} className="min-w-0 space-y-4">
           <legend className="sr-only">New student details</legend>
-          <ProfileImageField disabled={pending} error={state.fieldErrors?.image} onValidityChange={setPhotoValid} />
-          <AdmissionProgramFields options={options} defaults={defaults} />
+          <RecordTypeFields historical={historical} onChange={setHistorical} />
+          {enroll && <>
+            <input type="hidden" name="classId" value={spreadsheetContext.classId} />
+            <input type="hidden" name="sheetRow" value={spreadsheetContext.sheetRow} />
+            <input type="hidden" name="expectedSpreadsheetUrl" value={spreadsheetContext.spreadsheetUrl} />
+          </>}
+          <AdmissionProgramFields options={options} defaults={defaults} historical={historical} />
           <div className="grid gap-4 md:grid-cols-2">
-            <StudentFields fields={personalFields.filter((field) => addFieldNames.has(field.name))} defaults={defaults} />
+            <StudentFields fields={historical ? historicalFields : personalFields.filter((field) => addFieldNames.has(field.name))} defaults={defaults} />
           </div>
+          <details className="rounded-lg border p-3" open={state.fieldErrors?.image ? true : undefined}>
+            <summary className="cursor-pointer text-sm font-medium">Profile photo (optional)</summary>
+            <ProfileImageField disabled={pending} error={state.fieldErrors?.image} onValidityChange={setPhotoValid} />
+          </details>
           <section className="min-w-0 space-y-3 rounded-lg border border-border bg-muted/30 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-semibold">Last School Attended</h3>
@@ -390,11 +446,19 @@ export function AddAdmittedStudentModal({ options, lastSchools = [], lastSchools
             <LastSchoolSearch schools={lastSchools} value={lastSchoolId} onChange={setLastSchoolId} error={lastSchoolsError} resetLabel="Do not link a school" />
           </section>
         </fieldset>
-        <div className="flex justify-end gap-2 border-t border-border pt-4">
+        <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4">
           <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-          <Button type="submit" disabled={pending || !photoValid}>{pending ? "Adding..." : "Add to Admit"}</Button>
+          <Button type="submit" name="intent" value="save" variant={enroll ? "outline" : "default"} disabled={pending || !photoValid}>
+            {pending ? "Saving..." : enroll ? "Save only" : historical ? "Save record" : "Add to Admit"}
+          </Button>
+          {enroll && <Button type="submit" name="intent" value="saveAndEnroll" disabled={pending || !photoValid}>Save and enroll</Button>}
         </div>
-      </form>
+      </form> : optionsError ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 p-5">
+          <p role="alert" className="text-sm text-red-800">Could not load the admission options.</p>
+          <Button type="button" variant="outline" size="sm" onClick={onOpen}>Try again</Button>
+        </div>
+      ) : <p role="status" className="p-5 text-sm text-muted-foreground">Loading admission options…</p>)}
     </AdmissionModal>
   );
 }
@@ -411,6 +475,9 @@ export function EditAdmittedStudentForm({ student, options, returnTo = "/portal/
   lastSchoolsError?: string;
 }) {
   const [state, formAction, pending] = useActionState(action, initialState);
+  const [status, setStatus] = useState<string>(student.studentStatus);
+  const historical = returnTo === "/portal/students" && status !== "Active";
+  const required = !allowIncomplete && !historical;
   const [photoValid, setPhotoValid] = useState(true);
   const formRef = usePortalFormFeedback(state, { returnTo });
   const [replacementSchoolId, setReplacementSchoolId] = useState("");
@@ -429,6 +496,20 @@ export function EditAdmittedStudentForm({ student, options, returnTo = "/portal/
       <input name="applicationId" type="hidden" value={student.applicationId} />
       <fieldset disabled={pending || state.success} className="min-w-0 space-y-8">
         <legend className="sr-only">Student admission details</legend>
+        {returnTo === "/portal/students" && (
+          <section className="space-y-2 rounded-lg border bg-card p-4">
+            <input name="previousStatus" type="hidden" value={student.studentStatus} />
+            <AdmissionField label="Student status" required>
+              <AdmissionSelect name="studentStatus" value={status} onChange={(event) => setStatus(event.target.value)}>
+                {studentStatuses.map((value) => <option key={value}>{value}</option>)}
+              </AdmissionSelect>
+            </AdmissionField>
+            <p className="text-sm text-muted-foreground">
+              {historical ? "Historical records retain class history. Saving disables student portal access and ends active sessions."
+                : "Active students need a complete profile. Portal access requires a verified account."}
+            </p>
+          </section>
+        )}
         <ProfileImageField imageUrl={student.userImage} displayName={`${student.firstName} ${student.lastName}`} disabled={pending || state.success} error={state.fieldErrors?.image} onValidityChange={setPhotoValid} />
         <section className="rounded-lg border border-border bg-card p-5 shadow-sm">
           <h2 className="text-sm font-semibold uppercase tracking-[0.14em] text-muted-foreground">Applicant And Program</h2>
@@ -455,9 +536,10 @@ export function EditAdmittedStudentForm({ student, options, returnTo = "/portal/
               {title === "Last School Attended" ? <>
                 <StudentFields key={replacementSchoolId || "current-school"} fields={fields.filter(({ name }) => !schoolHistoryFields.has(name))}
                   student={replacementSchool ? { ...student, ...lastSchoolFieldsFromRecord(replacementSchool) } : student}
-                  readOnly={Boolean(replacementSchool)} requiredFields={!allowIncomplete} />
-                <StudentFields fields={fields.filter(({ name }) => schoolHistoryFields.has(name))} student={student} requiredFields={!allowIncomplete} />
-              </> : <StudentFields fields={fields} student={student} requiredFields={!allowIncomplete} />}
+                  readOnly={Boolean(replacementSchool)} requiredFields={required} />
+                <StudentFields fields={fields.filter(({ name }) => schoolHistoryFields.has(name))} student={student} requiredFields={required} />
+              </> : <StudentFields fields={historical ? fields.map((field) => ({ ...field, required: historicalRequired.has(field.name) })) : fields}
+                student={student} requiredFields={!allowIncomplete} />}
             </div>
           </section>
         ))}
@@ -473,6 +555,7 @@ export function EditAdmittedStudentForm({ student, options, returnTo = "/portal/
 export function BulkAdmitStudentsModal({ options }: { options: AdmissionOptions }) {
   const [open, setOpen] = useState(false);
   const [fileName, setFileName] = useState("");
+  const [historical, setHistorical] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [state, formAction, pending] = useActionState(
@@ -481,6 +564,7 @@ export function BulkAdmitStudentsModal({ options }: { options: AdmissionOptions 
       if (next.success) {
         formRef.current?.reset();
         setFileName("");
+        setHistorical(false);
       }
       return next;
     },
@@ -495,6 +579,7 @@ export function BulkAdmitStudentsModal({ options }: { options: AdmissionOptions 
         if (value) {
           formRef.current?.reset();
           setFileName("");
+          setHistorical(false);
         }
         setOpen(value);
       }}
@@ -503,40 +588,42 @@ export function BulkAdmitStudentsModal({ options }: { options: AdmissionOptions 
       description="Choose the admission details, then upload your student spreadsheet."
     >
       <form ref={formRef} action={formAction} className="min-w-0 space-y-5 overflow-y-auto p-5">
-        <AdmissionProgramFields options={options} />
+        <RecordTypeFields historical={historical} onChange={setHistorical} bulk />
+        <AdmissionProgramFields options={options} historical={historical} />
         <section aria-label="Spreadsheet instructions" className="space-y-3 rounded-lg border border-border bg-muted/30 p-4 text-sm">
           <h3 className="font-semibold text-foreground">Import instructions</h3>
           <ol className="list-decimal space-y-2 pl-5 text-muted-foreground">
             <li>Select the admission details above. These apply to every student in the file.</li>
-            <li>Use the headers below in the first row of the first worksheet, with one student per row. All five columns are required.</li>
+            <li>Use these {historical ? "three" : "five"} required headers in the first row of the first worksheet. Add one student per row.</li>
           </ol>
           <div className="overflow-x-auto rounded-md border border-border bg-background">
             <table className="w-full min-w-[38rem] text-left text-xs">
-              <caption className="sr-only">Example student spreadsheet with the five required columns</caption>
+              <caption className="sr-only">Required spreadsheet columns and example student</caption>
               <thead className="border-b border-border bg-muted/50 text-foreground">
                 <tr>
                   <th scope="col" className="whitespace-nowrap px-3 py-2 font-medium">Student Number</th>
-                  <th scope="col" className="whitespace-nowrap px-3 py-2 font-medium">Email Address</th>
+                  {!historical && <th scope="col" className="whitespace-nowrap px-3 py-2 font-medium">Email Address</th>}
                   <th scope="col" className="whitespace-nowrap px-3 py-2 font-medium">First Name</th>
                   <th scope="col" className="whitespace-nowrap px-3 py-2 font-medium">Last Name</th>
-                  <th scope="col" className="whitespace-nowrap px-3 py-2 font-medium">Birth Date</th>
+                  {!historical && <th scope="col" className="whitespace-nowrap px-3 py-2 font-medium">Birth Date</th>}
                 </tr>
               </thead>
               <tbody className="text-muted-foreground">
                 <tr>
                   <td className="whitespace-nowrap px-3 py-2">000123</td>
-                  <td className="whitespace-nowrap px-3 py-2">student@example.com</td>
+                  {!historical && <td className="whitespace-nowrap px-3 py-2">student@example.com</td>}
                   <td className="whitespace-nowrap px-3 py-2">Maria</td>
                   <td className="whitespace-nowrap px-3 py-2">Santos</td>
-                  <td className="whitespace-nowrap px-3 py-2">2008-05-21</td>
+                  {!historical && <td className="whitespace-nowrap px-3 py-2">2008-05-21</td>}
                 </tr>
               </tbody>
             </table>
           </div>
           <ul className="list-disc space-y-2 pl-5 text-muted-foreground">
             <li>Format Student Number cells as Text to keep leading zeros.</li>
-            <li>Use YYYY-MM-DD for birth dates, or Excel date cells. You may add an optional Gender column using Male or Female.</li>
-            <li>Student numbers and email addresses must be unique and must not already be registered. This import adds new records; it does not update existing students.</li>
+            {historical && <li>To override the default for a row, add a Student Status column and enter {historicalStatuses.join(", ")}. Email Address and Birth Date are optional.</li>}
+            <li>Use YYYY-MM-DD for birth dates or Excel date cells. Optional columns include Middle Name, Suffix and Gender (Male or Female).</li>
+            <li>Use a unique student number and, if provided, a unique email address. This import only adds new students.</li>
           </ul>
           <p className="text-xs text-muted-foreground">If any row has an error, no students are imported. Correct the reported errors and upload the file again.</p>
         </section>

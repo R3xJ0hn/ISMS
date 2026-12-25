@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Plus } from "lucide-react";
-import { PortalCount, PortalPageHeader } from "@/components/portal/page-header";
+import { PortalPageHeader } from "@/components/portal/page-header";
 import { Button } from "@/components/ui/button";
 import { requireSuperAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -27,15 +27,15 @@ export default async function ClassesManagementPage() {
   ]);
 
   return (
-    <main className="flex flex-1 flex-col gap-6 p-4 md:p-6">
-      <PortalPageHeader label="Management" title="Manage Classes" description="Classes are grouped by school year, term, program, and year level. Assign teachers and track each class's status.">
-        <div className="flex flex-wrap items-center gap-3">
-          <PortalCount count={classes.length} label="classes" />
-          <Button asChild><Link href="/portal/classes/new"><Plus aria-hidden="true" />Add class</Link></Button>
-        </div>
+    <main className="flex min-w-0 flex-1 flex-col gap-4 p-3 sm:p-4 md:px-6">
+      <PortalPageHeader label="Management" title="Manage Classes" inlineActions
+        description={`${classes.length} ${classes.length === 1 ? "class" : "classes"} across all terms`}>
+        <Button asChild className="bg-violet-700 text-white hover:bg-violet-800">
+          <Link href="/portal/classes/new" title="Add class"><Plus aria-hidden="true" /><span className="sr-only min-[380px]:not-sr-only">Add class</span></Link>
+        </Button>
       </PortalPageHeader>
       {teacherCount === 0 && <AddTeacherPrompt />}
-      <section className="overflow-hidden rounded-lg border border-border bg-card shadow-sm" aria-label="Class assignments">
+      <section className="min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-card shadow-sm" aria-label="Class assignments">
         <ClassesTable classes={classes.sort(compareClassRecords).map((classRecord) => ({
           ...classListItem(classRecord),
           teacherEmail: classRecord.teacher.user?.email ?? classRecord.teacher.employee.emailAddress,

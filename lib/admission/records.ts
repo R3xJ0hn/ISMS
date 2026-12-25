@@ -79,7 +79,7 @@ export const admittedStudentInclude = {
   branch: { select: { slug: true, title: true } },
   program: { select: { code: true, label: true, programType: true } },
   lastSchool: { select: lastSchoolSelect },
-  student: { select: { ...studentProfileSelect, studentNumber: true, userImage: true } },
+  student: { select: { ...studentProfileSelect, studentNumber: true, studentStatus: true, userImage: true } },
 } as const satisfies Prisma.AdmissionApplicationInclude;
 
 export type AdmittedStudentQueryResult = Prisma.AdmissionApplicationGetPayload<{
@@ -129,7 +129,7 @@ function dateInputValue(date: Date | null | undefined) {
   return date ? formatDateInput(date) : "";
 }
 
-type ProfileStudent = Omit<AdmittedStudentQueryResult["student"], "id" | "studentNumber" | "userImage">;
+type ProfileStudent = Omit<AdmittedStudentQueryResult["student"], "id" | "studentNumber" | "studentStatus" | "userImage">;
 type ProfileApplication = Pick<AdmittedStudentQueryResult,
   "lastSchool" | "LSSchoolYearEnd" | "LSGraduationDate" | "LSAttainedLevelText"
 >;
@@ -148,7 +148,7 @@ export function studentProfileFromRecord(
     lastName: student.lastName,
     middleName: optionalValue(student.middleName),
     suffix: optionalValue(student.suffix),
-    birthDate: formatDateInput(student.birthDate),
+    birthDate: dateInputValue(student.birthDate),
     gender: student.gender,
     civilStatus: student.civilStatus,
     citizenship: student.citizenship,
@@ -206,6 +206,7 @@ export function serializeAdmittedStudent(application: AdmittedStudentQueryResult
     programId: application.programId.toString(),
     academicLevel: application.academicLevel,
     studentNumber: application.student.studentNumber ?? "",
+    studentStatus: application.student.studentStatus,
     userImage: application.student.userImage ?? null,
     ...profile,
     reviewForm,

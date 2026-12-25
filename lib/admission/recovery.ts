@@ -225,14 +225,14 @@ export async function recoverAdmissionRecord(
     )
       return { success: false, message: throttledMessage };
     const students = await prisma.student.findMany({
-      where: { ...where, email: literalInsensitiveEquality(email) },
+      where: { ...where, studentStatus: "Active", email: literalInsensitiveEquality(email) },
       select: studentSelect,
       take: 2,
     });
     if (students.length !== 1)
       return { success: false, message: mismatchMessage };
     const student = students[0];
-    if (normalizeEmail(student.email) !== email)
+    if (!student.email || normalizeEmail(student.email) !== email)
       return { success: false, message: mismatchMessage };
     const accounts = await prisma.user.findMany({
       where: { email: literalInsensitiveEquality(email) },

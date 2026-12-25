@@ -41,6 +41,7 @@ export async function getStudentUpdatePasswordRecord(token: string) {
   const student = await prisma.student.findUnique({
     where: {
       id: BigInt(payload.studentId),
+      studentStatus: "Active",
     },
     select: {
       id: true,
@@ -52,7 +53,7 @@ export async function getStudentUpdatePasswordRecord(token: string) {
     },
   });
 
-  if (!student) {
+  if (!student?.email) {
     return null;
   }
 
@@ -98,9 +99,9 @@ export async function setStudentPortalPasswordFromToken(
       if (!tokenRecord || tokenRecord.userId === null) return invalidLinkResult();
 
       const student = await tx.student.findUnique({
-        where: { id: BigInt(payload.studentId) }, select: { email: true },
+        where: { id: BigInt(payload.studentId), studentStatus: "Active" }, select: { email: true },
       });
-      if (!student) return { success: false, message: "Student record not found." };
+      if (!student?.email) return { success: false, message: "Student record not found." };
 
       const email = normalizeEmail(student.email);
       const existingUser = await tx.user.findUnique({

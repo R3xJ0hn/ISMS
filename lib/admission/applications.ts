@@ -211,6 +211,7 @@ async function existingStudentVerificationMatches(form: Record<string, string>) 
   const student = await prisma.student.findUnique({
     where: {
       id: recordId,
+      studentStatus: "Active",
     },
     select: {
       studentNumber: true,
@@ -231,7 +232,7 @@ async function existingStudentVerificationMatches(form: Record<string, string>) 
     },
   });
 
-  if (!student) {
+  if (!student?.email || !student.birthDate) {
     return false;
   }
 
@@ -383,6 +384,7 @@ export async function verifyCurrentStudent(
   try {
     const student = await prisma.student.findFirst({
       where: {
+        studentStatus: "Active",
         studentNumber,
         email: {
           equals: studentEmail.replace(/[\\%_]/g, (character) => `\\${character}`),
@@ -423,7 +425,7 @@ export async function verifyCurrentStudent(
       },
     });
 
-    if (!student) {
+    if (!student?.email) {
       console.info("Current student verification failed", {
         reason: "student_not_found",
       });

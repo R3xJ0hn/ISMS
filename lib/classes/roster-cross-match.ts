@@ -47,6 +47,23 @@ export function canEnrollRosterRow(row: ClassRosterComparison["rows"][number]) {
     row.issues.every((issue) => issue === "not_enrolled" || issue === "name_mismatch");
 }
 
+export function canAdmitRosterRow(row: ClassRosterComparison["rows"][number]) {
+  return Boolean(row.studentNumber) && row.issues.includes("not_found") &&
+    row.issues.every((issue) => issue === "not_found" || issue === "missing_name");
+}
+
+export function rosterReviewSummary(comparison: ClassRosterComparison) {
+  const { issueCount, rows, missingStudents } = comparison;
+  const attention = missingStudents.length > 0 || rows.some((row) => row.issues.some((issue) => issue !== "name_mismatch"));
+  return {
+    issueCount,
+    issueRows: rows.length - comparison.matchedCount,
+    missingStudents: missingStudents.length,
+    nameDifferences: rows.filter((row) => row.issues.includes("name_mismatch")).length,
+    severity: !issueCount ? null : attention ? "attention" as const : "warning" as const,
+  };
+}
+
 /** Match INPUT's surname-first layout while retaining the saved suffix for display. */
 export function formatClassRosterName(student: { firstName: string; middleName?: string | null; lastName: string; suffix?: string | null }) {
   const cleanPart = (value: string | null | undefined) => value?.trim().replace(/\s+/gu, " ") ?? "";

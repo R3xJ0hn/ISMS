@@ -64,7 +64,7 @@ function resolveProfile(user: UserIdentity, data: Awaited<ReturnType<typeof load
     if (linked[0]) return asProfile("employee", linked[0]);
   }
   if (user.role === "student") {
-    const matches = data.students.filter((student) => emailMatches(student.email, user.email));
+    const matches = data.students.filter((student) => student.email && emailMatches(student.email, user.email));
     if (matches.length > 1) throw new ProfileIdentityError();
     if (!matches[0]) return null;
     if (uniqueAccount(data.accounts, user.role, user.email)?.id !== user.id) throw new ProfileIdentityError();
@@ -117,7 +117,7 @@ export async function getUserForProfile(tx: ProfileClient, reference: ProfileRef
     return user;
   }
   const student = await tx.student.findUnique({ where: { id: reference.id }, select: studentSelect });
-  if (!student) return null;
+  if (!student?.email) return null;
   const accounts = await tx.user.findMany({ where: {
     role: "student", email: literalInsensitiveEquality(normalizeEmail(student.email)),
   }, select: identitySelect });

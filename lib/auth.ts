@@ -1,5 +1,6 @@
 import { hashPassword, isBcryptHash, verifyPassword } from "@/lib/auth/credentials";
-import { normalizeEmail, parseId } from "@/lib/utils";
+import { literalInsensitiveEquality, normalizeEmail, parseId } from "@/lib/utils";
+import type { Prisma } from "@/lib/generated/prisma/client";
 import { SignJWT, jwtVerify, type JWTPayload } from "jose";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -46,6 +47,15 @@ function getJwtSecret() {
   return encodedSecret;
 }
 
+export async function hasPortalAccess(user: Pick<SessionUser, "email" | "role">, db: Pick<Prisma.TransactionClient, "student"> = prisma) {
+  if (user.role !== "student") return true;
+  const records = await db.student.findMany({
+    where: { email: literalInsensitiveEquality(normalizeEmail(user.email)) },
+    select: { studentStatus: true }, take: 2,
+  });
+  return records.length === 1 && records[0].studentStatus === "Active";
+}
+
 export async function authenticateUser(email: string, password: string) {
   const normalizedEmail = normalizeEmail(email);
 
@@ -65,7 +75,7 @@ export async function authenticateUser(email: string, password: string) {
 
   const passwordMatches = await verifyPassword(password, user?.passwordHash);
 
-  if (!user || !passwordMatches) {
+  if (!user || !passwordMatches || !await hasPortalAccess(user)) {
     return {
       success: false as const,
       message: "Invalid email or password.",
@@ -186,7 +196,7 @@ export async function getCurrentSession() {
     where: { id },
     select: { id: true, email: true, role: true, emailVerified: true, sessionVersion: true },
   });
-  if (!user || user.sessionVersion !== session.sessionVersion) return null;
+  if (!user || user.sessionVersion !== session.sessionVersion || !await hasPortalAccess(user)) return null;
   return {
     id: user.id.toString(),
     email: user.email,

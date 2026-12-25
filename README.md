@@ -208,6 +208,10 @@ npx prisma generate --generator client
 
 The runner applies [the class-code and status upgrade](prisma/updates/20261018_class_code_status.sql) in a transaction. It preserves existing class data and student assignments, gives existing classes a permanent `CLS-` reference and an **Ongoing** status, and checks the result before committing. Repeating it preserves existing codes and statuses. Use this upgrade after `db push` on an empty development database as well.
 
+#### Enable historical student records
+
+For an existing database with required student email and birth date columns, apply [the historical student migration](prisma/updates/20261225_historical_students.sql) once in a transaction. It assigns **Active** to existing students and preserves their admissions, accounts, and class memberships. For a fresh database created from the updated Prisma schema, install only the `students_status_identity_check` constraint from that file. Regenerate the Prisma client and deploy the updated app before entering historical records.
+
 #### Install admission updates and notifications
 
 For an existing database, check the target and current schema first:
@@ -320,7 +324,18 @@ Completing the secure update moves a draft admission to review. Administrators r
 
 Students with an admission **Under review** are asked to review their information each time they sign in. They can save corrections or choose **Continue to classes**. Saving changes the admission to **Updated**, creates a dashboard notification, and allows the student to return to classes. The admission still needs administrator approval. Continuing without saving keeps its current review status. Existing emailed student-update links also notify administrators after a successful save; approved students remain approved.
 
-### Bulk Admit spreadsheet
+### Record a former student
+
+1. Search **Manage Students** by student number. Edit an existing record to keep its class history.
+2. For a missing student, open **Admissions → Add Student** and choose **Historical student**. Select **Graduated**, **Withdrawn**, **Transferred**, or **Inactive**. Use **Inactive** if the reason is unknown.
+3. Choose the branch, program, and academic level. Enter the student number, first name, and last name. Leave unknown details blank.
+4. Save the record. It appears in **Manage Students** under the selected status and skips the admission review queue. The system creates an approved admission for the academic details. It creates no portal account and sends no email.
+
+In **Bulk Admit**, choose **Historical student** and set a default status. Each row requires only `Student Number`, `First Name`, and `Last Name`. Format student numbers as text to retain leading zeros. An optional `Student Status` column overrides the default for individual rows. You can include `Middle Name`, `Suffix`, `Email Address`, `Birth Date`, and `Gender` when known.
+
+Changing an active student to a historical status ends their portal sessions and preserves their class records. If a student returns, confirm their identity with the registrar, open **Manage Students → Edit**, select **Active**, and complete the required profile fields. Use the existing student account setup process if the student has no login. A name alone cannot identify a returning student reliably when the saved birth date is missing.
+
+### Regular Bulk Admit spreadsheet
 
 In **Students → Admissions → Bulk Admit**, select the admission details that apply to every row, then upload your file. The modal includes the format instructions and an example:
 
@@ -446,22 +461,26 @@ In Add/Edit Class, search for saved students by name or number and select a drop
 
 ### View a class and compare its student lists
 
-Click a subject in **Manage Classes** to open **Class view**. The **Student list** tab shows saved enrollment, student numbers, names, profile photos, each configured grading period, final averages, and equivalents, with search, sorting, and pagination. Grades come from the connected Google Sheet and attach only to a unique matching student number. Excel exports use the same configured period columns. Use **Refresh grades** after spreadsheet changes.
+Click a subject in **Manage Classes** to open **Class view**. The enrollment count appears beside the teacher’s name. Search the roster by name or student number. The table shows student numbers, names, and grade equivalents. Select **Show grades** beside **Equivalent** to reveal the configured grading periods and final averages. On narrow screens, swipe across the table to see more grades. Select **Hide grades** to collapse those columns. Grades come from the connected Google Sheet and attach only to a unique matching student number.
 
-Choose **Export → Excel (.xlsx)** to download every enrolled student, including students outside the current search or page. The workbook includes grades and a separate sheet of class details. Missing matches and unavailable grades are labeled explicitly; student numbers retain their leading zeros. Enrollment remains visible and exportable if the spreadsheet cannot be loaded.
+Expand **Class details** to edit the class or change its status. The status saves as soon as you select it. If no Google Sheet is connected, hover over or focus the amber badge for instructions. The **Upload** button is a placeholder and is disabled. When a connected roster has issues, **Needs review** shows the count even with the panel closed. Select the badge on the class roster to open cross-match.
 
-Open **Google Sheets cross-match** to compare the connected spreadsheet with the database. This reads names from **INPUT column B** and student numbers from **column F**, starting at **row 11**. It does not depend on the REPORT tab, so you can investigate roster problems even when the grade summary fails. Enable **INPUT!G7** to allow the roster to be read.
+Use **Refresh grades** beside the roster search after spreadsheet changes. Choose **Export → Excel (.xlsx)** to download every enrolled student, including students outside the current search or page. The workbook includes grades and a separate sheet of class details. Missing matches and unavailable grades are labeled explicitly. Student numbers retain their leading zeros. Enrollment remains visible and exportable if the spreadsheet cannot be loaded.
+
+Only a super admin can open **Class details → Google Sheets cross-match** to compare the connected spreadsheet with the database. This reads names from **INPUT column B** and student numbers from **column F**, starting at **row 11**. It does not depend on the REPORT tab, so you can investigate roster problems even when the grade summary fails. Enable **INPUT!G7** to allow the roster to be read.
 
 The comparison matches exact student numbers, preserving capitalization and leading zeros. Database names display in the sheet's **Last name Suffix, First name Middle name** format. Name checks compare the last name and complete first name, including every word of a multiword first name. Middle names and common suffixes such as Jr., Sr., II, and III do not cause false differences when they are omitted or placed differently in the sheet. Comparison ignores capitalization, extra whitespace, and spacing around the comma, while keeping compound surnames, given-name words, and accents. **Name differs** stays amber; other issues are red.
 
-Use the summary cards, result filter, search, and **Google Sheet students / Missing from sheet** tabs to navigate the results. The admin view provides these actions:
+Use **Sheet roster** to see every row, **Flagged** to investigate issues, **Matched** to check successful matches, and **Missing from sheet** to see enrolled students without a matching number in the spreadsheet. The review total counts each flagged row once and adds any missing students. Use the result filter to narrow the list by issue, or search by name, student number, or sheet row.
 
 - Click a database student's name or photo to open their saved record.
 - **Not enrolled in this class → Enroll** adds that saved student to the current class.
-- **Not found in database → Admit** opens the admission form with the student number and class details filled in. Enter the remaining personal details, save, then enroll the new record from cross-match. No email, birth date, or name parts are guessed from the spreadsheet.
+- **Not found in database → Admit** opens the admission form over the comparison with the student number and class details filled in. Confirm the name and number. For former students choose **Historical student**, then **Save and enroll** to save both records together or **Save only** to skip enrollment. For a regular admission, save the form and then select **Enroll**. The comparison refreshes in place. Clear the **Not found in database** filter to see the saved student.
 - **Missing from sheet → Unenroll** removes only that class membership after confirmation; the student record is kept.
 
-Actions recheck the current spreadsheet and database before saving. Duplicate or ambiguous identities cannot be enrolled automatically. Reopen a Locked class before changing its membership. Teacher cross-match stays read-only. **Refresh** reloads the comparison; these actions never change the Google Sheet.
+Actions recheck the current spreadsheet and database before saving. Duplicate or ambiguous identities cannot be enrolled automatically. Reopen a Locked class before changing its membership. **Refresh** reloads the comparison. These actions never change the Google Sheet.
+
+Teachers can use the **Students** tab in an assigned class to search enrolled students and open their activity records.
 
 Existing Apps Script installations must copy the updated [script/app-script.js](script/app-script.js) and update their deployed version to enable the new `class_roster` action. Keep the same deployment URL and shared secret.
 

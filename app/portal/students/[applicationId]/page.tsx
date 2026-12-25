@@ -19,7 +19,7 @@ export default async function StudentDetailsPage({ params }: { params: Promise<{
   return (
     <PortalFormPage
       label="Manage Students" title={formatStudentName(application.student)}
-      description={`Student number: ${application.student.studentNumber ?? "Pending"}`}
+      description={`Student number: ${application.student.studentNumber ?? "Pending"} · ${application.student.studentStatus}`}
       backHref={approved ? "/portal/students" : "/portal/admission"} backLabel={approved ? "Back to students" : "Back to admissions"}
       headerActions={
         <Button asChild className="w-fit">

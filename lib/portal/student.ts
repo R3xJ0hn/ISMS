@@ -17,7 +17,7 @@ export async function findStudentByEmail<const Selection extends Prisma.StudentS
   const email = normalizeEmail(emailAddress);
   if (!email) return null;
   const students = await prisma.student.findMany({
-    where: { email: literalInsensitiveEquality(email) }, select, take: 2,
+    where: { studentStatus: "Active", email: literalInsensitiveEquality(email) }, select, take: 2,
   });
   return students.length === 1 ? students[0] : null;
 }

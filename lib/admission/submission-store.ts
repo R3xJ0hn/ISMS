@@ -97,6 +97,7 @@ export async function saveAdmissionSubmission({
         ? await tx.student.update({
             where: {
               id: BigInt(form.current_student_record_id),
+              studentStatus: "Active",
             },
             data: studentData,
           })

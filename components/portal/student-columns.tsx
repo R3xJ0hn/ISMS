@@ -10,7 +10,7 @@ export type StudentApplicationSummary = {
   academicLevel: AcademicLevel;
   student: Parameters<typeof formatStudentName>[0] & {
     userImage?: string | null;
-    email: string;
+    email: string | null;
     phone: string | null;
     studentNumber: string | null;
   };
@@ -46,8 +46,8 @@ export const studentColumns = {
     className: "max-w-64 break-all",
     sortValue: (row) => row.student.email,
     cell: ({ student }) => <>
-      <div className="text-muted-foreground">{student.phone || "Pending"}</div>
-      <div className="mt-1 text-xs text-muted-foreground">{student.email}</div>
+      <div className="text-muted-foreground">{student.phone || "No phone"}</div>
+      <div className="mt-1 text-xs text-muted-foreground">{student.email || "No email"}</div>
     </>,
   },
 } satisfies Record<string, InteractiveTableColumn<StudentApplicationSummary>>;

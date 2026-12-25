@@ -1,18 +1,16 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, BookOpen, ExternalLink, RefreshCw, Users } from "lucide-react";
-import { RosterCrossMatchView } from "@/components/portal/roster-cross-match-view";
 import { Button } from "@/components/ui/button";
 import { ClassBanner } from "@/components/classroom/class-banner";
 import { ClassworkView } from "@/components/classroom/classwork-view";
 import { WorkspaceTabs } from "@/components/classroom/workspace-tabs";
 import { getAssignedClass } from "@/lib/classes/teacher";
 import { getClassPeriodVisibility } from "@/lib/classes/period-visibility";
-import { getClassRosterComparison } from "@/lib/classes/roster-comparison";
 import { getClassSummary, getClassworkCatalog } from "@/lib/classes/spreadsheet";
 import { normalizeSpreadsheetUrl } from "@/lib/classes/validation";
 import { formatDateTime, formatStudentName } from "@/lib/utils";
-import { StudentSummaryTable } from "../student-summary-table";
+import { AssignedStudentTable, StudentSummaryTable } from "../student-summary-table";
 import { SpreadsheetConnectionCard } from "../spreadsheet-connection-card";
 import { PeriodVisibilityCard } from "../period-visibility-card";
 
@@ -23,16 +21,11 @@ export default async function ClassSummaryPage({ params, searchParams }: {
   const assignedClass = await getAssignedClass((await params).classId);
   if (!assignedClass) notFound();
   const selectedTab = (await searchParams)?.tab;
-  const [summary, classwork, crossMatch] = await Promise.all([
+  const [summary, classwork] = await Promise.all([
     assignedClass.spreadsheetUrl ? getClassSummary(assignedClass.spreadsheetUrl,assignedClass.calendar) : null,
     assignedClass.spreadsheetUrl ? getClassworkCatalog(assignedClass.spreadsheetUrl,assignedClass.calendar) : null,
-    getClassRosterComparison(assignedClass.spreadsheetUrl, assignedClass.students.map(({ student }) => ({
-      id: student.id, studentNumber: student.studentNumber, firstName: student.firstName,
-      middleName: student.middleName, lastName: student.lastName, suffix: student.suffix,
-    }))),
   ]);
   const spreadsheetUrl = assignedClass.spreadsheetUrl ? normalizeSpreadsheetUrl(assignedClass.spreadsheetUrl) : null;
-  const studentsHref = `/portal/my-classes/${assignedClass.id}?tab=students`;
   const visibility = getClassPeriodVisibility(assignedClass);
   const roster = assignedClass.students.map(({ student }) => ({
     id: student.id.toString(), name: formatStudentName(student), studentNumber: student.studentNumber,
@@ -96,8 +89,7 @@ export default async function ClassSummaryPage({ params, searchParams }: {
           </>
         )}
         classwork={<ClassworkView result={classwork} role="teacher" refreshHref={`/portal/my-classes/${assignedClass.id}?tab=classwork`} />}
-        students={<RosterCrossMatchView result={crossMatch} enrolledCount={assignedClass.students.length}
-          connected={Boolean(assignedClass.spreadsheetUrl)} spreadsheetUrl={spreadsheetUrl} refreshHref={studentsHref} />}
+        students={<AssignedStudentTable roster={roster} classId={assignedClass.id.toString()} />}
         grades={grades}
       />
     </main>

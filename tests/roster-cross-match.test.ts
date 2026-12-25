@@ -1,6 +1,48 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { compareClassRoster, formatClassRosterName, type DatabaseRosterStudent } from "../lib/classes/roster-cross-match";
+import { canAdmitRosterRow, compareClassRoster, formatClassRosterName, rosterReviewSummary, type DatabaseRosterStudent } from "../lib/classes/roster-cross-match";
+import type * as classView from "../lib/classes/class-view";
+import { loadModule } from "./load-module";
+
+test("direct cross-match requests require super admin access before any class or sheet reads", async () => {
+  const events: string[] = [];
+  let permitted = false;
+  const denied = new Error("Super admin required");
+  const { getManagedClassView } = loadModule<typeof classView>("../lib/classes/class-view.ts", {
+    "@/lib/auth": { requireSuperAdmin: async () => {
+      events.push("authorize");
+      if (!permitted) throw denied;
+      return { role: "superAdmin" };
+    } },
+    "@/lib/academics/calendar": { academicSelection: {}, getClassCalendar: () => ({ periods: [] }) },
+    "@/lib/teachers/records": { visibleClassTeacherWhere: {} },
+    "@/lib/prisma": { prisma: { class: { findFirst: async () => {
+      events.push("class");
+      return { academicTerm: { name: "First term" }, students: [], spreadsheetUrl: "sheet" };
+    } } } },
+    "./validation": { parseClassId: BigInt },
+    "./roster-data": { rosterStudentSelection: {} },
+    "./spreadsheet": { getClassSummary: async () => { events.push("grades"); } },
+    "./roster-comparison": { getClassRosterComparison: async (_url: string, _students: unknown, options: { includeProfiles: boolean }) => {
+      events.push(options.includeProfiles ? "compare" : "badge");
+      return { success: true };
+    } },
+  });
+  await assert.rejects(getManagedClassView("19", true), (error) => error === denied);
+  assert.deepEqual(events, ["authorize"]);
+
+  events.length = 0;
+  permitted = true;
+  const view = await getManagedClassView("19", true);
+  assert.equal(view?.crossMatch?.success, true);
+  assert.equal(await view?.comparison, view?.crossMatch);
+  assert.deepEqual(events, ["authorize", "class", "compare"]);
+  events.length = 0;
+  const roster = await getManagedClassView("19");
+  assert.equal(roster?.crossMatch, null);
+  assert.equal((await roster?.comparison)?.success, true);
+  assert.deepEqual(events, ["authorize", "class", "badge", "grades"]);
+});
 
 function student(overrides: Partial<DatabaseRosterStudent> = {}): DatabaseRosterStudent {
   return {
@@ -10,6 +52,27 @@ function student(overrides: Partial<DatabaseRosterStudent> = {}): DatabaseRoster
 }
 
 const sheet = (studentName: string, studentNumber = "25807", rowNumber = 11) => ({ rowNumber, studentName, studentNumber });
+
+test("Admit is available only for a missing record with a unique sheet identity", () => {
+  const unknown = sheet("Santos, Lina", "000001");
+  const rows = (items: typeof unknown[]) => compareClassRoster(items, [student()], []).rows;
+  assert.equal(canAdmitRosterRow(rows([unknown])[0]), true);
+  assert.equal(canAdmitRosterRow(rows([sheet("Dela Cruz, Juan Carlos")])[0]), false);
+  assert.equal(canAdmitRosterRow(rows([sheet("Santos, Lina", "")])[0]), false);
+  assert.equal(canAdmitRosterRow(rows([unknown, sheet("Other, Student", "000001", 12)])[0]), false);
+  assert.equal(canAdmitRosterRow(rows([unknown, sheet("Santos, Lina", "000002", 12)])[0]), false);
+});
+
+test("class details and management count each flagged row once plus students missing from INPUT", () => {
+  const missing = student({ id: "18", studentNumber: "002" });
+  const report = compareClassRoster([sheet("Other, Student")], [student(), missing], ["18"]);
+  assert.deepEqual(report.rows[0].issues, ["name_mismatch", "not_enrolled"]);
+  assert.deepEqual(rosterReviewSummary(report), {
+    issueRows: 1, missingStudents: 1, issueCount: 2, nameDifferences: 1, severity: "attention",
+  });
+  assert.equal(rosterReviewSummary(compareClassRoster([sheet("Other, Student")], [student()], ["17"])).severity, "warning");
+  assert.equal(rosterReviewSummary(compareClassRoster([sheet("Dela Cruz, Juan Carlos")], [student()], ["17"])).severity, null);
+});
 
 test("database names keep the suffix in surname-first roster display", () => {
   assert.equal(formatClassRosterName({ firstName: " Juan Carlos ", middleName: " Miguel ", lastName: " Dela   Cruz ", suffix: " Jr. " }), "Dela Cruz Jr., Juan Carlos Miguel");

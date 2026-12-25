@@ -35,7 +35,7 @@ export default async function AdminDashboardPage() {
   const pendingReviews = counts.pendingAdmissions + counts.pendingSchools;
   const metrics = [
     { title: "Admissions to review", value: counts.pendingAdmissions, description: "Ready for your review", href: "/portal/admission", icon: ClipboardList, color: "bg-violet-100/80 text-violet-700", valueColor: "text-violet-700" },
-    { title: "Approved students", value: counts.approvedAdmissions, description: "Approved admission records", href: "/portal/students", icon: GraduationCap, color: "bg-emerald-50 text-emerald-700", valueColor: "text-foreground" },
+    { title: "Approved students", value: counts.approvedAdmissions, description: "Active students with approved admissions", href: "/portal/students", icon: GraduationCap, color: "bg-emerald-50 text-emerald-700", valueColor: "text-foreground" },
     { title: "Portal accounts", value: counts.portalAccounts, description: "Student and staff accounts", href: "/portal/users", icon: Users, color: "bg-sky-50 text-sky-700", valueColor: "text-foreground" },
     { title: "School suggestions", value: counts.pendingSchools, description: "Awaiting verification", href: "/portal/last-schools", icon: Building2, color: "bg-amber-50 text-amber-700", valueColor: "text-foreground" },
   ];

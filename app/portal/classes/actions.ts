@@ -4,6 +4,15 @@ import { isRedirectError } from "next/dist/client/components/redirect-error";
 import { getClassRosterReviewReport } from "@/lib/classes/roster-review";
 import { createClass, updateClass, updateClassStatus } from "@/lib/classes/admin";
 import { updateCrossMatchEnrollment } from "@/lib/classes/roster-actions";
+import { requireSuperAdmin } from "@/lib/auth";
+import { getAdmissionLastSchools } from "@/lib/admission/catalog";
+import { getPortalAdmissionOptions } from "@/lib/portal/admission-options";
+
+export async function getCrossMatchAdmissionOptions() {
+  await requireSuperAdmin();
+  const [options, lastSchools] = await Promise.all([getPortalAdmissionOptions(), getAdmissionLastSchools()]);
+  return { options, lastSchools: lastSchools.schools, lastSchoolsError: lastSchools.error };
+}
 
 /** The report service authorizes access before reading records or refreshing its cache. */
 export async function getClassRosterReviewAction(refresh = false) {

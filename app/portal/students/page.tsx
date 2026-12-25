@@ -20,7 +20,7 @@ export default async function StudentsPage() {
       program: { select: { label: true } },
       student: {
         select: {
-          email: true, firstName: true, lastName: true, middleName: true,
+          email: true, firstName: true, lastName: true, middleName: true, studentStatus: true,
           phone: true, studentNumber: true, suffix: true, userImage: true,
         },
       },
@@ -32,15 +32,15 @@ export default async function StudentsPage() {
       <PortalPageHeader
         label="Management"
         title="Manage Students"
-        description="Students moved here after their admission status is marked approved."
+        description="View active and historical students, update their details, or reactivate a returning student."
       >
-        <PortalCount count={students.length} label="approved" />
+        <PortalCount count={students.length} label="students" />
       </PortalPageHeader>
 
       <section className="overflow-hidden rounded-lg border border-border bg-card shadow-sm">
         <StudentsTable students={students.map((application) => ({
           ...application, id: application.id.toString(), updatedAt: application.updatedAt.toISOString(),
-          approvedDate: formatDateTime(application.updatedAt),
+          updatedDate: formatDateTime(application.updatedAt),
         }))} />
       </section>
     </main>
