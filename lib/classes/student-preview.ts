@@ -1,3 +1,4 @@
+import { currentArchive, archiveLabel } from "./archived-grades";
 import { academicSelection } from "@/lib/academics/calendar";
 import type { Prisma } from "@/lib/generated/prisma/client";
 import { formatStudentName } from "@/lib/utils";
@@ -59,6 +60,7 @@ function serializeClassStudentPreviews(students: readonly PreviewMembership[]): 
 }
 
 export const classSummarySelection = {
+  archives: currentArchive,
   id: true,
   classCode: true,
   status: true,
@@ -90,6 +92,8 @@ export function classSummary(row: Prisma.ClassGetPayload<{ select: typeof classS
     yearLevel: row.yearLevel,
     subjectName: row.subjectName,
     branchTitle: row.branch?.title ?? null,
+    archiveLabel: archiveLabel(row),
+    archiveVersion: row.archives[0]?.version ?? 0,
     spreadsheetLinked: Boolean(row.spreadsheetUrl),
   };
 }

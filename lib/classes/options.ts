@@ -1,15 +1,22 @@
-import { requireSuperAdmin } from "@/lib/auth";
+import { requireAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { formatStudentName } from "@/lib/utils";
 import { getEmployeeFullName } from "@/lib/employees/names";
 import { assignableTeacherEmployeeWhere } from "@/lib/teachers/records";
 
+/** A regular administrator must exclude the same reserved account as the Super Admin. */
+export async function classTeacherFilter(staff: { role: string; email: string }, db: Pick<typeof prisma, "user"> = prisma) {
+  const owner = staff.role === "superAdmin" ? staff :
+    await db.user.findFirst({ where: { role: "superAdmin" }, select: { email: true } });
+  return assignableTeacherEmployeeWhere(owner?.email ?? "");
+}
+
 export async function getClassFormOptions() {
-  const admin = await requireSuperAdmin();
+  const admin = await requireAdmin();
   const [teachers, students, branches, programs, subjects, schemes] =
     await Promise.all([
       prisma.employee.findMany({
-        where: assignableTeacherEmployeeWhere(admin.email),
+        where: await classTeacherFilter(admin),
         orderBy: [{ lastName: "asc" }, { firstName: "asc" }, { id: "asc" }],
         select: {
           id: true,
@@ -77,6 +84,10 @@ export async function getClassFormOptions() {
     students: students.map((student) => ({
       id: student.id.toString(),
       name: formatStudentName(student),
+      lastName: student.lastName,
+      firstName: student.firstName,
+      middleName: student.middleName,
+      suffix: student.suffix,
       studentNumber: student.studentNumber,
       userImage: student.userImage ?? null,
     })),

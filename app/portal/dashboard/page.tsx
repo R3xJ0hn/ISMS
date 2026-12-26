@@ -45,7 +45,7 @@ export default async function AdminDashboardPage() {
       <PortalPageHeader label={<span className="inline-flex items-center gap-2 text-xs font-medium uppercase tracking-widest text-slate-500"><ChartNoAxesCombined className="size-4 text-violet-500" aria-hidden="true" />Administration overview</span>} title="Dashboard" description="Your school at a glance. See what’s happening and what needs your attention.">
         <div className="flex flex-wrap gap-2">
           <Button asChild variant="outline"><Link href="/portal/admission"><ClipboardList aria-hidden="true" />Review admissions</Link></Button>
-          {canManageAcademics && <Button asChild className="bg-violet-700 text-white hover:bg-violet-800"><Link href="/portal/classes/new"><Plus aria-hidden="true" />Add class</Link></Button>}
+          <Button asChild className="bg-violet-700 text-white hover:bg-violet-800"><Link href="/portal/classes/new"><Plus aria-hidden="true" />Add class</Link></Button>
         </div>
       </PortalPageHeader>
 
@@ -182,7 +182,7 @@ export default async function AdminDashboardPage() {
           </div>
         </section>
       )}
-      {canManageAcademics && <ClassReviewReport />}
+      <ClassReviewReport />
     </main>
   );
 }

@@ -32,6 +32,9 @@ export async function getCurrentStudent() {
 export function studentClassMembershipWhere(studentId: bigint) {
   return {
     students: { some: { studentId } },
-    teacher: studentClassTeacherWhere,
+    OR: [
+      { teacher: studentClassTeacherWhere },
+      { archives: { some: { grades: { some: { studentId } } } } },
+    ],
   };
 }

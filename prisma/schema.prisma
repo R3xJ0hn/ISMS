@@ -146,6 +146,8 @@ model User {
   verificationTokens VerificationToken[]
   teacher      Teacher?
   notificationActions Notification[]
+  lockedArchives GradeArchive[] @relation("LockedBy")
+  reopenedArchives GradeArchive[] @relation("ReopenedBy")
 
   @@map("users")
 }
@@ -198,6 +200,7 @@ model Class {
   academicTermId BigInt @map("academic_term_id")
   academicTerm AcademicTerm @relation(fields: [academicTermId], references: [id], onDelete: Restrict)
   gradingPeriods ClassGradingPeriod[]
+  archives GradeArchive[]
   id             BigInt   @id @default(autoincrement())
   classCode      String   @unique @default(dbgenerated("('CLS-'::text || (nextval('classes_class_code_seq'::regclass))::text)")) @map("class_code") @db.Text
   status         ClassStatus @default(ongoing)
@@ -239,6 +242,67 @@ model ClassStudent {
   @@id([classId, studentId])
   @@index([studentId])
   @@map("class_students")
+}
+
+enum GradeSource {
+  googleSheets
+  excel
+}
+
+model GradeArchive {
+  id BigInt @id @default(autoincrement())
+  classId BigInt @map("class_id")
+  academicTermId BigInt @map("academic_term_id")
+  source GradeSource
+  version Int
+  studentCount Int @map("student_count")
+  isCurrent Boolean @default(true) @map("is_current")
+  lockedBy BigInt @map("locked_by")
+  lockedAt DateTime @default(now()) @map("locked_at") @db.Timestamptz(6)
+  reopenedBy BigInt? @map("reopened_by")
+  reopenedAt DateTime? @map("reopened_at") @db.Timestamptz(6)
+  revisionReason String? @map("revision_reason") @db.Text
+  class Class @relation(fields: [classId], references: [id], onDelete: Restrict)
+  term AcademicTerm @relation(fields: [academicTermId], references: [id], onDelete: Restrict)
+  author User @relation("LockedBy", fields: [lockedBy], references: [id], onDelete: Restrict)
+  editor User? @relation("ReopenedBy", fields: [reopenedBy], references: [id], onDelete: Restrict)
+  grades StudentGrade[]
+
+  @@unique([classId, version])
+  @@map("grade_archives")
+}
+
+model StudentGrade {
+  id BigInt @id @default(autoincrement())
+  archiveId BigInt @map("archive_id")
+  studentId BigInt @map("student_id")
+  average Decimal? @db.Decimal(20, 15)
+  equivalent String? @db.VarChar(32)
+  notes String? @db.Text
+  /// Empty for a full snapshot. Corrections list changed fields, including explicit clears.
+  changedFields String[] @default([]) @map("changed_fields")
+  archive GradeArchive @relation(fields: [archiveId], references: [id], onDelete: Restrict)
+  student Student @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  periods StudentPeriodGrade[]
+
+  @@unique([archiveId, studentId])
+  @@index([studentId])
+  @@map("student_grades")
+}
+
+model StudentPeriodGrade {
+  id BigInt @id @default(autoincrement())
+  studentGradeId BigInt @map("student_grade_id")
+  gradingPeriodId BigInt @map("grading_period_id")
+  periodName String @map("period_name") @db.VarChar(80)
+  position Int
+  grade Decimal @db.Decimal(20, 15)
+  studentGrade StudentGrade @relation(fields: [studentGradeId], references: [id], onDelete: Restrict)
+  gradingPeriod GradingPeriod @relation(fields: [gradingPeriodId], references: [id], onDelete: Restrict)
+
+  @@unique([studentGradeId, gradingPeriodId])
+  @@unique([studentGradeId, position])
+  @@map("student_period_grades")
 }
 
 model LoginHistory {
@@ -395,6 +459,7 @@ model AcademicScheme {
 }
 
 model AcademicTerm {
+  archives GradeArchive[]
   id BigInt @id @default(autoincrement())
   schemeId BigInt @map("scheme_id")
   name String @db.VarChar(80)
@@ -411,6 +476,7 @@ model AcademicTerm {
 }
 
 model GradingPeriod {
+  grades StudentPeriodGrade[]
   id BigInt @id @default(autoincrement())
   termId BigInt @map("term_id")
   key String @db.VarChar(40)
@@ -453,6 +519,7 @@ model ProgramGroup {
 }
 
 model Student {
+  grades StudentGrade[]
   id              BigInt       @id @default(autoincrement())
   studentNumber   String?      @unique @map("student_number") @db.Text
   studentStatus   StudentStatus @default(Active) @map("student_status")

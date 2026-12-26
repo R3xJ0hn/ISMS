@@ -23,16 +23,16 @@ function useSpreadsheetFormFeedback(state: { success: boolean; message: string }
   }, [state, router, pending, onPendingChange]);
 }
 
-export function SpreadsheetLinkForm({ classId, spreadsheetUrl, onCancel, onRemove, onPendingChange, active = true }: {
+export function SpreadsheetLinkForm({ classId, classVersion, onCancel, onRemove, onPendingChange, active = true }: {
   classId: string;
-  spreadsheetUrl: string | null;
+  classVersion: string | null;
   onCancel?: () => void;
   onRemove?: () => void;
   onPendingChange?: (busy: boolean) => void;
   active?: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const [url, setUrl] = useState(spreadsheetUrl ?? "");
+  const [url, setUrl] = useState("");
   const [state, formAction, pending] = useActionState(saveClassSpreadsheetAction, initialState);
   useSpreadsheetFormFeedback(state, pending, onPendingChange);
   const error = state.fieldErrors?.spreadsheetUrl;
@@ -59,10 +59,10 @@ export function SpreadsheetLinkForm({ classId, spreadsheetUrl, onCancel, onRemov
           {error && <p id="class-spreadsheet-url-error" className="text-sm text-destructive">{error}</p>}
         </div>
         <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
-          {spreadsheetUrl && onRemove && <Button type="button" variant="destructive" onClick={onRemove}><Trash2 aria-hidden="true" />Remove link</Button>}
+          {classVersion && onRemove && <Button type="button" variant="destructive" onClick={onRemove}><Trash2 aria-hidden="true" />Remove link</Button>}
           <div className="ml-auto flex flex-wrap justify-end gap-2">
             {onCancel && <Button type="button" variant="outline" onClick={onCancel}>Cancel</Button>}
-            <Button type="submit"><Save aria-hidden="true" />{pending ? "Saving..." : spreadsheetUrl ? "Update link" : "Save link"}</Button>
+            <Button type="submit"><Save aria-hidden="true" />{pending ? "Saving..." : classVersion ? "Update link" : "Save link"}</Button>
           </div>
         </div>
       </fieldset>
@@ -72,10 +72,10 @@ export function SpreadsheetLinkForm({ classId, spreadsheetUrl, onCancel, onRemov
 
 const initialRemovalState: TeacherSpreadsheetRemovalFormState = { success: false, message: "" };
 
-export function SpreadsheetRemoveForm({ classId, classCode, spreadsheetUrl, onCancel, onPendingChange, active = true }: {
+export function SpreadsheetRemoveForm({ classId, classCode, classVersion, onCancel, onPendingChange, active = true }: {
   classId: string;
   classCode: string;
-  spreadsheetUrl: string;
+  classVersion: string;
   onCancel: () => void;
   onPendingChange?: (busy: boolean) => void;
   active?: boolean;
@@ -96,7 +96,7 @@ export function SpreadsheetRemoveForm({ classId, classCode, spreadsheetUrl, onCa
       onPendingChange?.(true);
     }} aria-busy={pending} className="min-w-0">
       <input type="hidden" name="classId" value={classId} />
-      <input type="hidden" name="expectedSpreadsheetUrl" value={spreadsheetUrl} />
+      <input type="hidden" name="classVersion" value={classVersion} />
       <fieldset disabled={!active || pending || state.success} className="min-w-0 space-y-4">
         <p className="rounded-lg border border-destructive/25 bg-destructive/5 p-3 text-sm leading-6">Grades and classwork will be disconnected until you add another spreadsheet link. The Google Sheet itself will be kept.</p>
         <div className="space-y-2">
@@ -109,7 +109,7 @@ export function SpreadsheetRemoveForm({ classId, classCode, spreadsheetUrl, onCa
           />
           {error && <p id="class-spreadsheet-confirmation-error" className="text-sm text-destructive">{error}</p>}
         </div>
-        {(state.fieldErrors?.classId || state.fieldErrors?.expectedSpreadsheetUrl) && <p role="alert" className="text-sm text-destructive">{state.fieldErrors.classId ?? state.fieldErrors.expectedSpreadsheetUrl}</p>}
+        {(state.fieldErrors?.classId || state.fieldErrors?.classVersion) && <p role="alert" className="text-sm text-destructive">{state.fieldErrors.classId ?? state.fieldErrors.classVersion}</p>}
         <div className="flex flex-wrap justify-between gap-2 border-t border-border pt-4">
           <Button type="button" variant="outline" onClick={onCancel}><ArrowLeft aria-hidden="true" />Back</Button>
           <Button type="submit" variant="destructive" disabled={confirmation !== expected}><Trash2 aria-hidden="true" />{pending ? "Removing..." : "Confirm removal"}</Button>

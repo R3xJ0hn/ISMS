@@ -61,11 +61,11 @@ export function StudentGradeSummary({
     visibility ??
     Object.fromEntries(record.periods.map((period) => [period.key, true]));
   const allVisible =
-    record.periods.length > 0 &&
-    record.periods.every(({ key }) => periods[key]);
+    Object.keys(periods).length > 0 && Object.values(periods).every(Boolean);
   const result = getGradeEquivalent(
     allVisible ? record.average : null,
     allVisible ? record.remarks : null,
+    record.archived,
   );
   const theme = resultThemes[result.status];
   const StatusIcon = theme.Icon;
@@ -75,7 +75,7 @@ export function StudentGradeSummary({
       : allVisible
         ? record.average?.trim() || "—"
         : "—";
-  const showRounding =
+  const showRounding = !record.archived &&
     (result.status === "passed" || result.status === "failed") &&
     result.average !== null &&
     result.roundedAverage !== result.average;
@@ -110,7 +110,7 @@ export function StudentGradeSummary({
             </span>
           </div>
           <dl className="mt-6 grid min-w-0 gap-5 sm:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] sm:items-center sm:gap-8">
-            <div className="min-w-0">
+            {(!record.archived || record.average != null) && <div className="min-w-0">
               <dt className="text-sm font-medium text-muted-foreground">
                 Final average
               </dt>
@@ -139,7 +139,7 @@ export function StudentGradeSummary({
                   Your grade is marked incomplete.
                 </p>
               ) : null}
-            </div>
+            </div>}
             <div className="min-w-0 rounded-xl border border-black/5 bg-background/80 p-5 dark:border-white/10">
               <dt className="text-sm font-medium text-muted-foreground">
                 Grade equivalent
@@ -177,7 +177,7 @@ export function StudentGradeSummary({
         </section>
       )}
 
-      <section aria-labelledby="grading-periods-heading" className="min-w-0">
+      {record.periods.length > 0 && <section aria-labelledby="grading-periods-heading" className="min-w-0">
         <h3 id="grading-periods-heading" className="mb-3 text-sm font-semibold">
           Grading periods
         </h3>
@@ -207,16 +207,16 @@ export function StudentGradeSummary({
               </div>
             ))}
         </dl>
-      </section>
+      </section>}
 
-      {allVisible && (
+      {allVisible && (!record.archived || record.note) && (
         <dl className="grid min-w-0 gap-5 rounded-xl border bg-card p-5 text-sm sm:grid-cols-2">
-          <div className="min-w-0">
+          {!record.archived && <div className="min-w-0">
             <dt className="text-muted-foreground">Remarks</dt>
             <dd className="mt-1.5 whitespace-pre-wrap font-medium [overflow-wrap:anywhere]">
               {record.remarks ?? "—"}
             </dd>
-          </div>
+          </div>}
           <div className="min-w-0">
             <dt className="text-muted-foreground">Note</dt>
             <dd className="mt-1.5 whitespace-pre-wrap [overflow-wrap:anywhere]">

@@ -29,7 +29,7 @@ type Profile = { id: string; imageUrl: string | null; recordHref?: string | null
 export type CrossMatchManagement = {
   classId: string;
   classCode: string;
-  spreadsheetUrl: string;
+  classVersion: string;
   locked: boolean;
   branchId: string;
   programId: string;
@@ -191,7 +191,7 @@ export function RosterCrossMatchTable({ comparison, profiles = [], management }:
       data.set("classId", management.classId);
       data.set("studentId", studentId);
       data.set("operation", operation);
-      data.set("expectedSpreadsheetUrl", management.spreadsheetUrl);
+      data.set("classVersion", management.classVersion);
       const result = await updateCrossMatchEnrollmentAction(data);
       notify(result.message, result.success ? "success" : "error");
       if (result.success) { setConfirmRemoval(null); router.refresh(); }
@@ -235,7 +235,7 @@ export function RosterCrossMatchTable({ comparison, profiles = [], management }:
           onOpen={loadAdmissionOptions}
           optionsError={optionsError}
           defaults={{ studentNumber: sanitizeInputText(row.studentNumber).slice(0, 100), applicantType: "existing", branchId, programId, academicLevel }}
-          spreadsheetContext={{ classId, classCode, studentName: sanitizeInputText(row.sheetName).slice(0, 240), sheetRow: row.rowNumber, spreadsheetUrl: management.spreadsheetUrl }}
+          spreadsheetContext={{ classId, classCode, studentName: sanitizeInputText(row.sheetName).slice(0, 240), sheetRow: row.rowNumber, classVersion: management.classVersion }}
           trigger={
             <Button type="button" variant="outline" size="sm" className={actionStyle}>
               <UserPlus aria-hidden="true" />Admit

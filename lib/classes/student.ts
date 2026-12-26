@@ -1,3 +1,4 @@
+import { archiveWithGrades, archivedRecord, withOfficialGrades } from "./archived-grades";
 import { getEmployeeFullName } from "@/lib/employees/names";
 import { forEachConcurrent, formatStudentName } from "@/lib/utils";
 import { classListItem, classListSelection, classSummary, classSummarySelection } from "./student-preview";
@@ -31,6 +32,7 @@ import type { Prisma } from "@/lib/generated/prisma/client";
 
 const studentClassSelection = {
   ...classSummarySelection,
+  archives: archiveWithGrades(),
   subject: { select: { name: true, code: true, units: true } },
   teacher: {
     select: {
@@ -79,16 +81,17 @@ export async function getStudentRecordReport(
         ...(options.classId ? { id: options.classId } : {}),
         ...(options.ongoing ? { status: "ongoing" as const } : {}),
       },
-      select: studentClassSelection,
+      select: { ...studentClassSelection, archives: archiveWithGrades(id) },
       orderBy: classListOrderBy,
     });
-    return rows.sort(compareClassRecords);
+    return rows.sort(compareClassRecords).map(withOfficialGrades);
   };
   const choose = options.choose ?? ((rows) => rows);
   let allClasses = await load();
   let selected = choose(allClasses);
   const initial = new Map(selected.map((row) => [String(row.id), row]));
   function requestKey(row: StudentAssignedClass) {
+    if (row.archives.length || row.status === "locked") return null;
     const sheetId = row.spreadsheetUrl && getSpreadsheetId(row.spreadsheetUrl);
     return number && sheetId ? JSON.stringify([sheetId, number, calendarVersion(getClassCalendar(row))]) : null;
   }
@@ -133,6 +136,14 @@ export async function getStudentRecordReport(
         success: false,
         message: "Your teacher has hidden all grading periods for this class.",
       };
+    else if (row.archives.length || row.status === "locked") {
+      const saved = row.archives[0]?.grades.find(g => g.studentId === id);
+      if (!saved) result = { success: false, message: "The registrar has not published an official grade for this class yet." };
+      else {
+        const grade = archivedRecord(saved);
+        result = { success: true, record: { ...grade, ...getVisiblePeriodGrades(grade, getClassPeriodVisibility(calendar)) }, periods: [] };
+      }
+    }
     else if (!row.spreadsheetUrl)
       result = {
         success: false,
@@ -226,7 +237,9 @@ export async function getStudentClass(classId: string) {
     grades: result.success
       ? { success: true as const, record: result.record }
       : result,
-    classwork: result.success
+    classwork: row.archives.length || row.status === "locked"
+      ? { success: false as const, message: "Only final grade records are retained. Activities are not archived." }
+      : result.success
       ? { success: true as const, periods: result.periods }
       : result,
   };

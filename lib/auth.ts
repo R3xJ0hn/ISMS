@@ -228,6 +228,13 @@ export async function requireAdmin() {
   return session;
 }
 
+/** Management grade access. Registrar writes are limited to the initial historical import. */
+export async function requireGradeStaff() {
+  const session = await requireSession();
+  if (!isAdminRole(session.role) && session.role !== "registrar") redirect("/portal");
+  return session;
+}
+
 export async function requireSuperAdmin() {
   const session = await requireSession();
   if (session.role !== "superAdmin") redirect("/portal");

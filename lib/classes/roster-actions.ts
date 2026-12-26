@@ -3,7 +3,7 @@ import "server-only";
 import { revalidateTag } from "next/cache";
 import { refreshClassPages, rosterCacheTag } from "./cache";
 import { isRedirectError } from "next/dist/client/components/redirect-error";
-import { requireSuperAdmin } from "@/lib/auth";
+import { requireAdmin } from "@/lib/auth";
 import { Prisma } from "@/lib/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { visibleClassTeacherWhere } from "@/lib/teachers/records";
@@ -17,7 +17,7 @@ export type CrossMatchEnrollmentResult = { success: boolean; message: string };
 type Operation = "enroll" | "unenroll";
 const changedMessage = "The class or student list changed. Refresh the cross-match and try again.";
 const classSelection = {
-  id: true, status: true, updatedAt: true, spreadsheetUrl: true,
+  archives: { select: { id: true }, take: 1 }, id: true, status: true, updatedAt: true, spreadsheetUrl: true,
   students: { select: { student: { select: rosterStudentSelection } } },
 } as const satisfies Prisma.ClassSelect;
 type ManagedClass = Prisma.ClassGetPayload<{ select: typeof classSelection }>;
@@ -30,8 +30,9 @@ function eligible(comparison: ClassRosterComparison, operation: Operation, stude
   return rows.length === 1 && canEnrollRosterRow(rows[0]);
 }
 
-function verifyClass(record: ManagedClass | null, expectedUrl: string) {
-  if (!record || normalizeSpreadsheetUrl(record.spreadsheetUrl ?? "") !== expectedUrl) throw new EnrollmentError(changedMessage);
+function verifyClass(record: ManagedClass | null, expectedVersion: string) {
+  if (!record || !normalizeSpreadsheetUrl(record.spreadsheetUrl ?? "") || record.updatedAt.toISOString() !== expectedVersion) throw new EnrollmentError(changedMessage);
+  if (record.archives.length) throw new EnrollmentError("Archived enrollments cannot be changed during grade corrections.");
   if (record.status === "locked") throw new EnrollmentError("Reopen this locked class before changing its enrolled students.");
   return record;
 }
@@ -42,33 +43,33 @@ async function compare(record: ManagedClass, rows: readonly SheetRosterStudent[]
   return compareClassRoster(rows, students, enrolled.map((student) => String(student.id)));
 }
 
-async function lockedComparison(tx: Prisma.TransactionClient, initial: ManagedClass, expectedUrl: string, rows: readonly SheetRosterStudent[]) {
+async function lockedComparison(tx: Prisma.TransactionClient, initial: ManagedClass, expectedVersion: string, rows: readonly SheetRosterStudent[]) {
   const id = initial.id;
   const locked = await tx.$queryRaw<Array<{ id: bigint }>>(Prisma.sql`SELECT "id" FROM "classes" WHERE "id" = ${id} FOR UPDATE`);
   if (locked.length !== 1) throw new EnrollmentError(changedMessage);
   const current = verifyClass(await tx.class.findFirst({
     where: { id, teacher: visibleClassTeacherWhere }, select: classSelection,
-  }), expectedUrl);
-  if (current.updatedAt.getTime() !== initial.updatedAt.getTime()) throw new EnrollmentError(changedMessage);
+  }), expectedVersion);
+  if (current.spreadsheetUrl !== initial.spreadsheetUrl || current.updatedAt.getTime() !== initial.updatedAt.getTime()) throw new EnrollmentError(changedMessage);
   return compare(current, rows, tx);
 }
 
 /** Read INPUT before the admission transaction, then lock and verify the class inside it. */
 export async function prepareHistoricalEnrollment(form: FormData, studentNumber: string) {
-  await requireSuperAdmin();
+  await requireAdmin();
   const id = parseRecordId(readSingleFormValue(form, "classId"));
-  const url = normalizeSpreadsheetUrl(readSingleFormValue(form, "expectedSpreadsheetUrl"));
+  const version = readSingleFormValue(form, "classVersion");
   const rowNumber = Number(readSingleFormValue(form, "sheetRow"));
-  if (!id || !url || !Number.isSafeInteger(rowNumber) || rowNumber < 1) throw new EnrollmentError(changedMessage);
+  if (!id || !version || !Number.isSafeInteger(rowNumber) || rowNumber < 1) throw new EnrollmentError(changedMessage);
   const where = { id, teacher: visibleClassTeacherWhere };
-  const initial = verifyClass(await prisma.class.findFirst({ where, select: classSelection }), url);
-  const roster = await getClassRoster(url);
+  const initial = verifyClass(await prisma.class.findFirst({ where, select: classSelection }), version);
+  const roster = await getClassRoster(initial.spreadsheetUrl!);
   if (!roster.success) throw new EnrollmentError(roster.message);
-  await requireSuperAdmin();
+  await requireAdmin();
   return {
     id,
     async check(tx: Prisma.TransactionClient) {
-      const result = await lockedComparison(tx, initial, url, roster.students);
+      const result = await lockedComparison(tx, initial, version, roster.students);
       const row = result.rows.find((item) => item.rowNumber === rowNumber);
       if (!row || row.studentNumber !== studentNumber || !canAdmitRosterRow(row)) throw new EnrollmentError(changedMessage);
     },
@@ -77,19 +78,19 @@ export async function prepareHistoricalEnrollment(form: FormData, studentNumber:
 
 /** The page's comparison is only a hint. Authorize and verify a fresh roster before writing. */
 export async function updateCrossMatchEnrollment(formData: FormData): Promise<CrossMatchEnrollmentResult> {
-  await requireSuperAdmin();
+  await requireAdmin();
   const classId = parseRecordId(readSingleFormValue(formData, "classId").trim());
   const studentId = parseRecordId(readSingleFormValue(formData, "studentId").trim());
   const operation = readSingleFormValue(formData, "operation").trim();
-  const expectedUrl = normalizeSpreadsheetUrl(readSingleFormValue(formData, "expectedSpreadsheetUrl").trim());
-  if (classId === null || studentId === null || !expectedUrl || operation !== "enroll" && operation !== "unenroll") {
+  const expectedVersion = readSingleFormValue(formData, "classVersion");
+  if (classId === null || studentId === null || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(expectedVersion) || operation !== "enroll" && operation !== "unenroll") {
     return { success: false, message: "Choose a valid class, student, and enrollment action." };
   }
 
   try {
     const initial = verifyClass(await prisma.class.findFirst({
       where: { id: classId, teacher: visibleClassTeacherWhere }, select: classSelection,
-    }), expectedUrl);
+    }), expectedVersion);
     // Never keep a database transaction open while contacting Google.
     const roster = await getClassRoster(initial.spreadsheetUrl!);
     if (!roster.success) return { success: false, message: roster.message };
@@ -98,10 +99,10 @@ export async function updateCrossMatchEnrollment(formData: FormData): Promise<Cr
       return { success: false, message: "This student is no longer eligible for that action. Refresh the cross-match to review the latest result." };
     }
     // The spreadsheet request may take time; revoked administrator access must not authorize a write.
-    await requireSuperAdmin();
+    await requireAdmin();
     await prisma.$transaction(async (transaction) => {
       // Repeat identity resolution inside the transaction: numbers or memberships can change while Google responds.
-      const fresh = await lockedComparison(transaction, initial, expectedUrl, roster.students);
+      const fresh = await lockedComparison(transaction, initial, expectedVersion, roster.students);
       if (!eligible(fresh, operation, String(studentId))) throw new EnrollmentError(changedMessage);
       if (operation === "enroll") {
         await transaction.classStudent.create({ data: { classId, studentId }, select: { studentId: true } });

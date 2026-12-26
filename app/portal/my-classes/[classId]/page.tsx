@@ -1,15 +1,19 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, BookOpen, ExternalLink, RefreshCw, Users } from "lucide-react";
+import { ArrowLeft, BookOpen, RefreshCw, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ClassBanner } from "@/components/classroom/class-banner";
 import { ClassworkView } from "@/components/classroom/classwork-view";
 import { WorkspaceTabs } from "@/components/classroom/workspace-tabs";
+import { ExportGrades } from "@/components/classroom/export-grades";
+import { formatAcademicLevel, formatTerm } from "@/lib/academic-levels";
+import { getEmployeeFullName } from "@/lib/employees/names";
+import { gradeRosterStudent, mergeEnrolledStudentGrades } from "@/lib/classes/enrolled-grades";
 import { getAssignedClass } from "@/lib/classes/teacher";
 import { getClassPeriodVisibility } from "@/lib/classes/period-visibility";
 import { getClassSummary, getClassworkCatalog } from "@/lib/classes/spreadsheet";
-import { normalizeSpreadsheetUrl } from "@/lib/classes/validation";
-import { formatDateTime, formatStudentName } from "@/lib/utils";
+import { archivedRecord, archiveLabel } from "@/lib/classes/archived-grades";
+import { formatDateTime } from "@/lib/utils";
 import { AssignedStudentTable, StudentSummaryTable } from "../student-summary-table";
 import { SpreadsheetConnectionCard } from "../spreadsheet-connection-card";
 import { PeriodVisibilityCard } from "../period-visibility-card";
@@ -21,16 +25,18 @@ export default async function ClassSummaryPage({ params, searchParams }: {
   const assignedClass = await getAssignedClass((await params).classId);
   if (!assignedClass) notFound();
   const selectedTab = (await searchParams)?.tab;
+  const archive = assignedClass.archives[0];
+  const archived = Boolean(archive) || assignedClass.status === "locked";
   const [summary, classwork] = await Promise.all([
-    assignedClass.spreadsheetUrl ? getClassSummary(assignedClass.spreadsheetUrl,assignedClass.calendar) : null,
-    assignedClass.spreadsheetUrl ? getClassworkCatalog(assignedClass.spreadsheetUrl,assignedClass.calendar) : null,
+    archive ? { success: true as const, students: archive.grades.map(archivedRecord) }
+      : archived ? { success: false as const, message: "The registrar has not published this grade archive yet." }
+      : assignedClass.spreadsheetUrl ? getClassSummary(assignedClass.spreadsheetUrl,assignedClass.calendar) : null,
+    archived ? { success: false as const, message: "Activities are not retained in the grade archive." }
+      : assignedClass.spreadsheetUrl ? getClassworkCatalog(assignedClass.spreadsheetUrl,assignedClass.calendar) : null,
   ]);
-  const spreadsheetUrl = assignedClass.spreadsheetUrl ? normalizeSpreadsheetUrl(assignedClass.spreadsheetUrl) : null;
+  const label = archiveLabel(assignedClass);
   const visibility = getClassPeriodVisibility(assignedClass);
-  const roster = assignedClass.students.map(({ student }) => ({
-    id: student.id.toString(), name: formatStudentName(student), studentNumber: student.studentNumber,
-    imageUrl: student.userImage ?? null,
-  }));
+  const roster = assignedClass.students.map(gradeRosterStudent);
 
   const grades = (
     <>
@@ -38,13 +44,18 @@ export default async function ClassSummaryPage({ params, searchParams }: {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-semibold">Grade summary</h2>
-            <p className="mt-1 text-sm text-muted-foreground">{summary.success ? `Loaded ${formatDateTime(new Date())}` : "Student summary"}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{archive ? label + " · " + formatDateTime(archive.lockedAt) : summary.success ? `Loaded ${formatDateTime(new Date())}` : "Student summary"}</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <Button asChild variant="outline"><a href={`/portal/my-classes/${assignedClass.id}?tab=grades`}><RefreshCw aria-hidden="true" />Refresh summary</a></Button>
-            {spreadsheetUrl && (
-              <Button asChild variant="outline"><a href={spreadsheetUrl} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Open spreadsheet</a></Button>
-            )}
+            {summary?.success && <ExportGrades students={mergeEnrolledStudentGrades(roster, summary.students)}
+              exportDetails={{
+                periods: assignedClass.calendar.periods, classCode: assignedClass.classCode, subjectName: assignedClass.subjectName,
+                schoolYear: assignedClass.schoolYear, term: formatTerm(assignedClass.term), program: assignedClass.program?.code ?? "Not assigned",
+                yearLevel: formatAcademicLevel(assignedClass.yearLevel), sectionName: assignedClass.sectionName,
+                branch: assignedClass.branch?.title ?? "Not assigned", teacher: getEmployeeFullName(assignedClass.teacher.employee),
+                gradeAvailability: "Available",
+              }} />}
           </div>
         </div>
       )}
@@ -62,7 +73,7 @@ export default async function ClassSummaryPage({ params, searchParams }: {
         <div role="alert" className="rounded-2xl border border-destructive/30 bg-destructive/10 p-5 text-sm text-destructive">
           <h2 className="font-semibold">Unable to load student records</h2>
           <p className="mt-2">{summary.message}</p>
-          <p className="mt-2">After correcting the issue, refresh the summary. You can update or remove the spreadsheet link in Overview.</p>
+          {!archived && <p className="mt-2">After correcting the issue, refresh the summary. You can update or remove the spreadsheet link in Overview.</p>}
         </div>
       )}
     </>
@@ -83,13 +94,14 @@ export default async function ClassSummaryPage({ params, searchParams }: {
                 <div className="flex size-11 items-center justify-center rounded-xl bg-primary/10 text-primary"><Users aria-hidden="true" className="size-5" /></div>
                 <div><p className="text-2xl font-semibold">{assignedClass.students.length}</p><h2 className="text-sm text-muted-foreground">Students in your class</h2></div>
               </section>
-              <SpreadsheetConnectionCard classId={assignedClass.id.toString()} classCode={assignedClass.classCode} spreadsheetUrl={spreadsheetUrl} />
+              {assignedClass.status === "locked" ? <section className="rounded-2xl border bg-card p-5 text-sm font-semibold">{label}</section>
+                : <SpreadsheetConnectionCard classId={assignedClass.id.toString()} classCode={assignedClass.classCode} classVersion={assignedClass.spreadsheetUrl ? assignedClass.updatedAt.toISOString() : null} />}
             </div>
             <PeriodVisibilityCard calendar={assignedClass.calendar} key={assignedClass.id.toString()} classId={assignedClass.id.toString()} visibility={visibility} />
           </>
         )}
         classwork={<ClassworkView result={classwork} role="teacher" refreshHref={`/portal/my-classes/${assignedClass.id}?tab=classwork`} />}
-        students={<AssignedStudentTable roster={roster} classId={assignedClass.id.toString()} />}
+        students={<AssignedStudentTable archived={archived} roster={roster} classId={assignedClass.id.toString()} />}
         grades={grades}
       />
     </main>

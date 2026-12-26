@@ -1,7 +1,8 @@
 import { academicSelection } from "@/lib/academics/calendar";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { PortalFormPage } from "@/components/portal/page-header";
-import { requireSuperAdmin } from "@/lib/auth";
+import { visibleClassTeacherWhere } from "@/lib/teachers/records";
+import { requireAdmin } from "@/lib/auth";
 import { parseClassId } from "@/lib/classes/validation";
 import { getClassFormOptions } from "@/lib/classes/options";
 import { prisma } from "@/lib/prisma";
@@ -9,18 +10,19 @@ import { AddTeacherPrompt } from "../../teacher-prompt";
 import { ClassForm } from "../../class-form";
 
 export default async function EditClassPage({ params }: { params: Promise<{ classId: string }> }) {
-  await requireSuperAdmin();
+  await requireAdmin();
   const id = parseClassId((await params).classId);
   if (id === null) notFound();
 
   const [classRecord, options] = await Promise.all([
     prisma.class.findUnique({
-      where: { id },
-      select: { id: true, classCode: true, status: true, schoolYear: true, ...academicSelection, sectionName: true, yearLevel: true, teacherId: true, branchId: true, programId: true, subjectId: true, subjectName: true, students: { select: { studentId: true } } },
+      where: { id, teacher: visibleClassTeacherWhere },
+      select: { archives: { select: { id: true }, take: 1 }, id: true, classCode: true, status: true, schoolYear: true, ...academicSelection, sectionName: true, yearLevel: true, teacherId: true, branchId: true, programId: true, subjectId: true, subjectName: true, students: { select: { studentId: true } } },
     }),
     getClassFormOptions(),
   ]);
   if (!classRecord) notFound();
+  if (classRecord.status === "locked" || classRecord.archives.length) redirect("/portal/classes/" + id);
   const { id: classId, classCode, teacherId, branchId, programId, subjectId, subjectName, students: roster, ...values } = classRecord;
 
   return (

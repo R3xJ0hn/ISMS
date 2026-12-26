@@ -25,7 +25,7 @@ function harness() {
   const state = {
     denyAt: 0, sheetFailure: false, failWrite: false, deletedCount: 1,
     record: {
-      id: 51n, status: "ongoing", updatedAt: new Date("2026-11-14T01:00:00Z"), spreadsheetUrl: sheetUrl,
+      id: 51n, archives: [], status: "ongoing", updatedAt: new Date("2026-11-14T01:00:00Z"), spreadsheetUrl: sheetUrl,
       students: [{ student: structuredClone(maria) }],
     },
     candidates: [structuredClone(maria), structuredClone(ana), structuredClone(jose)],
@@ -75,7 +75,7 @@ function harness() {
     "server-only": {},
     "next/cache": { revalidatePath: (path: string) => paths.push(path), revalidateTag: (...args: unknown[]) => tags.push(args) },
     "next/dist/client/components/redirect-error": { isRedirectError: (error: { redirect?: boolean }) => error?.redirect === true },
-    "@/lib/auth": { requireSuperAdmin: async () => {
+    "@/lib/auth": { requireAdmin: async () => {
       events.push("authorize"); authCalls++;
       if (state.denyAt === authCalls) throw denial;
       return { id: "9", role: "superAdmin" };
@@ -115,7 +115,7 @@ function harness() {
 
 function form(operation = "enroll", studentId = "2") {
   const data = new FormData();
-  for (const [key, value] of Object.entries({ classId: "51", studentId, operation, expectedSpreadsheetUrl: sheetUrl })) data.set(key, value);
+  for (const [key, value] of Object.entries({ classId: "51", studentId, operation, classVersion: "2026-11-14T01:00:00.000Z" })) data.set(key, value);
   return data;
 }
 
@@ -158,7 +158,7 @@ test("malformed, duplicate and file-valued fields cannot initiate a roster reque
     (data: FormData) => data.set("classId", "9223372036854775808"),
     (data: FormData) => data.set("operation", "delete"),
     (data: FormData) => data.append("studentId", "3"),
-    (data: FormData) => data.set("expectedSpreadsheetUrl", "https://example.invalid/sheet"),
+    (data: FormData) => data.set("classVersion", "https://example.invalid/sheet"),
     (data: FormData) => data.set("studentId", new Blob(["2"]), "student.txt"),
   ]) {
     const subject = harness(), data = form(); change(data);
@@ -214,7 +214,7 @@ test("locked classes, stale sheet links and failed sheet reads never change enro
   for (const scenario of ["locked", "wrong-link", "sheet-failure"]) {
     const subject = harness(), data = form();
     if (scenario === "locked") subject.state.record.status = "locked";
-    if (scenario === "wrong-link") data.set("expectedSpreadsheetUrl", sheetUrl.replace("roster-test-sheet", "different-sheet"));
+    if (scenario === "wrong-link") data.set("classVersion", "2026-11-15T01:00:00.000Z");
     if (scenario === "sheet-failure") subject.state.sheetFailure = true;
     assert.equal((await subject.service.updateCrossMatchEnrollment(data)).success, false, scenario);
     assert.ok(!subject.events.includes("transaction"), scenario);

@@ -1,3 +1,4 @@
+import { archiveWithGrades, withOfficialGrades } from "./archived-grades";
 import { getClassCalendar } from "@/lib/academics/calendar";
 import { requireTeacher } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -87,11 +88,13 @@ export async function getAssignedClass(classId: string) {
   if (!teacher || id === null) return null;
   const row = await prisma.class.findFirst({
     where: { id, ...assignmentWhere(teacher) },
-    select: { ...classSummarySelection, ...rosterSelection },
+    select: {
+      ...classSummarySelection, ...rosterSelection, updatedAt: true, archives: archiveWithGrades(),
+      teacher: { select: { employee: { select: { firstName: true, middleName: true, lastName: true, suffix: true } } } },
+    },
   });
-  return row
-    ? { ...row, term: row.academicTerm.name, calendar: getClassCalendar(row) }
-    : null;
+  if (!row) return null;
+  return { ...withOfficialGrades(row), term: row.academicTerm.name, calendar: getClassCalendar(row) };
 }
 
 export async function updateClassSpreadsheet(
@@ -106,7 +109,7 @@ export async function updateClassSpreadsheet(
   let updated: { count: number };
   try {
     updated = await prisma.class.updateMany({
-      where: { id: parsed.id, ...assignmentWhere(teacher) },
+      where: { id: parsed.id, ...assignmentWhere(teacher), status: { not: "locked" } },
       data: { spreadsheetUrl: parsed.spreadsheetUrl },
     });
   } catch {
@@ -134,7 +137,7 @@ export async function removeClassSpreadsheet(
   try {
     const assignedClass = await prisma.class.findFirst({
       where: { id: parsed.id, ...assignmentWhere(teacher) },
-      select: { classCode: true, spreadsheetUrl: true },
+      select: { classCode: true, spreadsheetUrl: true, updatedAt: true },
     });
     if (!assignedClass) return unavailableClass;
     if (parsed.confirmation !== `${assignedClass.classCode}/remove-link`)
@@ -147,15 +150,14 @@ export async function removeClassSpreadsheet(
       };
     if (
       !assignedClass.spreadsheetUrl ||
-      normalizeSpreadsheetUrl(assignedClass.spreadsheetUrl) !==
-        parsed.expectedSpreadsheetUrl
+      assignedClass.updatedAt.toISOString() !== parsed.classVersion
     )
       return {
         success: false,
         message:
           "The spreadsheet link changed. Reload the class before removing it.",
         fieldErrors: {
-          expectedSpreadsheetUrl:
+          classVersion:
             "Reload the class to confirm its current spreadsheet link.",
         },
       };
@@ -163,7 +165,9 @@ export async function removeClassSpreadsheet(
       where: {
         id: parsed.id,
         ...assignmentWhere(teacher),
+        status: { not: "locked" },
         classCode: assignedClass.classCode,
+        updatedAt: assignedClass.updatedAt,
         spreadsheetUrl: assignedClass.spreadsheetUrl,
       },
       data: { spreadsheetUrl: null },
@@ -174,7 +178,7 @@ export async function removeClassSpreadsheet(
         message:
           "The class or spreadsheet link changed. Reload the class and try again.",
         fieldErrors: {
-          expectedSpreadsheetUrl:
+          classVersion:
             "Reload the class to confirm its current spreadsheet link.",
         },
       };

@@ -50,6 +50,7 @@ function isIncomplete(value: string | null | undefined): boolean {
 export function getGradeEquivalent(
   value: string | null,
   remarks?: string | null,
+  archived = false,
 ): GradeEquivalent {
   const average = parseAverage(value);
   const roundedAverage = average === null ? null : Math.round(average);
@@ -58,11 +59,12 @@ export function getGradeEquivalent(
     return { equivalent: "INC", description: null, status: "incomplete", average, roundedAverage };
   }
 
-  const match = roundedAverage === null
+  const official = archived ? GRADE_SCALE.find(entry => entry.equivalent === remarks) : undefined;
+  const match = official ?? (roundedAverage === null
     ? undefined
     : GRADE_SCALE.find(({ minimum, maximum }) => (
       minimum !== null && maximum !== null && roundedAverage >= minimum && roundedAverage <= maximum
-    ));
+    )));
 
   return {
     equivalent: match?.equivalent ?? null,

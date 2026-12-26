@@ -34,6 +34,7 @@ export type ClassroomCardData = {
   studentCount?: number;
   studentPreviews?: ClassStudentPreview[];
   spreadsheetLinked: boolean;
+  archiveLabel?: string | null;
 };
 
 function ClassroomClassCard({ assignedClass, role }: { assignedClass: ClassroomCardData; role: "teacher" | "student" }) {
@@ -67,7 +68,7 @@ function ClassroomClassCard({ assignedClass, role }: { assignedClass: ClassroomC
         {role === "teacher" && assignedClass.studentCount !== undefined && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Users aria-hidden="true" className="size-4" />{assignedClass.studentCount} {assignedClass.studentCount === 1 ? "student" : "students"}</p>}
       </div>
       <div className="flex items-center justify-between gap-3 border-t border-border px-6 py-4 text-sm">
-        <span className={cn("inline-flex items-center gap-2", role === "teacher" && !assignedClass.spreadsheetLinked ? "text-red-700" : "text-muted-foreground")}><BookOpen aria-hidden="true" className="size-4 shrink-0" />{assignedClass.spreadsheetLinked ? "Grades connected" : role === "teacher" ? "Add Google Sheets link" : "Class details"}</span>
+        <span className={cn("inline-flex items-center gap-2", role === "teacher" && !assignedClass.archiveLabel && !assignedClass.spreadsheetLinked ? "text-red-700" : "text-muted-foreground")}><BookOpen aria-hidden="true" className="size-4 shrink-0" />{assignedClass.archiveLabel ?? (assignedClass.spreadsheetLinked ? "Grades connected" : role === "teacher" ? "Add Google Sheets link" : "Class details")}</span>
         <ArrowRight aria-hidden="true" className="size-4 shrink-0 text-primary transition-transform group-hover:translate-x-1" />
       </div>
     </article>

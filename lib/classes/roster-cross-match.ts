@@ -64,13 +64,18 @@ export function rosterReviewSummary(comparison: ClassRosterComparison) {
   };
 }
 
-/** Match INPUT's surname-first layout while retaining the saved suffix for display. */
-export function formatClassRosterName(student: { firstName: string; middleName?: string | null; lastName: string; suffix?: string | null }) {
-  const cleanPart = (value: string | null | undefined) => value?.trim().replace(/\s+/gu, " ") ?? "";
+const cleanPart = (value: string | null | undefined) => value?.trim().replace(/\s+/gu, " ") ?? "";
+
+export function formatRosterSurname(student: { lastName: string; suffix?: string | null }) {
   const surname = cleanPart(student.lastName);
   const suffix = cleanPart(student.suffix);
   const suffixAlreadyPresent = suffix && suffixKey(surname.split(/[\s,]+/u).at(-1) ?? "") === suffixKey(suffix);
-  const lastName = [surname, suffix && !/^n\/a$/iu.test(suffix) && !suffixAlreadyPresent ? suffix : ""].filter(Boolean).join(" ");
+  return [surname, suffix && !/^n\/a$/iu.test(suffix) && !suffixAlreadyPresent ? suffix : ""].filter(Boolean).join(" ");
+}
+
+/** Match INPUT's surname-first layout while retaining the saved suffix for display. */
+export function formatClassRosterName(student: { firstName: string; middleName?: string | null; lastName: string; suffix?: string | null }) {
+  const lastName = formatRosterSurname(student);
   const givenNames = [cleanPart(student.firstName), cleanPart(student.middleName)].filter(Boolean).join(" ");
   return [lastName, givenNames].filter(Boolean).join(", ");
 }

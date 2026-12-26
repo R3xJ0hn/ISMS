@@ -15,6 +15,8 @@ export default async function Page() {
     redirect("/portal/classroom")
   }
 
+  if (session.role === UserRole.registrar) redirect("/portal/classes")
+
   if (session.role === UserRole.teacher) {
     redirect("/portal/my-classes")
   }

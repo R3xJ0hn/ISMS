@@ -1,6 +1,7 @@
-import { requireSuperAdmin } from "@/lib/auth";
+import { requireAdmin } from "@/lib/auth";
 import { Prisma } from "@/lib/generated/prisma/client";
-import { assignableTeacherEmployeeWhere, visibleClassTeacherWhere } from "@/lib/teachers/records";
+import { classTeacherFilter } from "./options";
+import { visibleClassTeacherWhere } from "@/lib/teachers/records";
 import { prisma } from "@/lib/prisma";
 import { isAcademicLevelAllowedForProgram } from "@/lib/academic-levels";
 import { refreshClassPages } from "./cache";
@@ -104,12 +105,13 @@ async function saveClass(
   formData: FormData,
   mode: "create" | "edit",
 ): Promise<ClassFormState> {
-  const admin = await requireSuperAdmin();
+  const admin = await requireAdmin();
   const parsed = parseClassForm(formData, mode);
   if (!parsed.success) return parsed;
 
   const id = parsed.id;
   if (mode === "edit" && id === undefined) return missingClassError();
+  if (parsed.data.status === "locked") return { success: false, message: "Save the class first, then lock and archive it from Manage Classes." };
   let savedId = id;
   let result: ClassFormState;
   try {
@@ -119,11 +121,14 @@ async function saveClass(
           id === undefined
             ? null
             : await transaction.class.findUnique({
-                where: { id },
-                select: { id: true, programId: true, academicTermId: true },
+                where: { id, teacher: visibleClassTeacherWhere },
+                select: { id: true, programId: true, academicTermId: true, spreadsheetUrl: true, status: true, archives: { take: 1, select: { id: true } } },
               });
         if (id !== undefined && !existingAssignment) return missingClassError();
 
+        if (existingAssignment && (existingAssignment.status === "locked" || existingAssignment.archives.length)) {
+          return { success: false, message: "The archived class and enrollment are protected. Use grade correction to revise grades." };
+        }
         const academicTerm = await transaction.academicTerm.findUnique({
           where: { id: parsed.data.academicTermId },
           include: { periods: true },
@@ -144,7 +149,7 @@ async function saveClass(
         const teacher = await transaction.employee.findFirst({
           where: {
             id: parsed.data.teacherId,
-            ...assignableTeacherEmployeeWhere(admin.email),
+            ...await classTeacherFilter(admin, transaction),
           },
           select: { id: true },
         });
@@ -236,13 +241,7 @@ async function saveClass(
         });
         if (duplicate) return duplicateClassError();
 
-        const previous =
-          id === undefined
-            ? null
-            : await transaction.class.findUnique({
-                where: { id },
-                select: { academicTermId: true, spreadsheetUrl: true },
-              });
+        const previous = existingAssignment;
         if (
           previous &&
           previous.academicTermId !== parsed.data.academicTermId &&
@@ -251,7 +250,7 @@ async function saveClass(
           return {
             success: false,
             message:
-              "Remove the spreadsheet link before changing this class?s term. Its grade layout belongs to the current calendar.",
+              "Remove the spreadsheet link before changing the term for this class. Its grade layout belongs to the current calendar.",
             fieldErrors: {
               term: "Disconnect the existing spreadsheet before changing terms.",
             },
@@ -340,13 +339,16 @@ export async function updateClass(
 }
 
 export async function updateClassStatus(formData: FormData): Promise<ClassStatusFormState> {
-  await requireSuperAdmin();
+  await requireAdmin();
   const parsed = parseClassStatusForm(formData);
   if (!parsed.success) return parsed;
 
+  if (parsed.status === "locked" || parsed.expectedStatus === "locked") {
+    return { success: false, message: "Use the grade archive dialog to lock or reopen a class." };
+  }
   try {
     const updated = await prisma.class.updateMany({
-      where: { id: parsed.id, status: parsed.expectedStatus, teacher: visibleClassTeacherWhere },
+      where: { id: parsed.id, status: parsed.expectedStatus, archives: { none: {} }, teacher: visibleClassTeacherWhere },
       data: { status: parsed.status },
     });
     if (updated.count !== 1) {

@@ -2,7 +2,7 @@ import { forEachConcurrent } from "@/lib/utils";
 import { academicSelection } from "@/lib/academics/calendar";
 import { createHash } from "node:crypto";
 import { revalidateTag, unstable_cache } from "next/cache";
-import { requireSuperAdmin } from "@/lib/auth";
+import { requireGradeStaff } from "@/lib/auth";
 import { getEmployeeFullName } from "@/lib/employees/names";
 import { prisma } from "@/lib/prisma";
 import { getRosterDatabaseStudents, rosterStudentSelection } from "./roster-data";
@@ -38,7 +38,7 @@ const databaseUnavailableMessage = "Unable to compare saved student records righ
 
 /** Cache only remote INPUT snapshots. Membership and database identities are always read fresh. */
 export async function getClassRosterReviewReport({ refresh = false }: { refresh?: boolean } = {}): Promise<ClassRosterReviewReport> {
-  await requireSuperAdmin();
+  await requireGradeStaff();
   if (refresh) revalidateTag(rosterCacheTag, { expire: 0 });
   const connectionKey = createHash("sha256").update(JSON.stringify([
     process.env.GOOGLE_SCRIPT_URL ?? "", process.env.GOOGLE_SCRIPT_SECRET ?? "",
@@ -48,7 +48,7 @@ export async function getClassRosterReviewReport({ refresh = false }: { refresh?
     result: await getClassRoster(`https://docs.google.com/spreadsheets/d/${sheetId}/edit`),
   }), ["class-roster-review-v1", connectionKey], { revalidate: 120, tags: [rosterCacheTag] });
   const records = await prisma.class.findMany({
-    where: { teacher: visibleClassTeacherWhere },
+    where: { teacher: visibleClassTeacherWhere, status: { not: "locked" }, archives: { none: {} } },
     orderBy: classListOrderBy,
     select: {
       id: true, classCode: true, subjectName: true, sectionName: true, schoolYear: true, yearLevel: true,

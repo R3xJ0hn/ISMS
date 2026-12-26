@@ -29,7 +29,7 @@ export type TeacherSpreadsheetFormState = {
 export type TeacherSpreadsheetRemovalFormState = {
   success: boolean;
   message: string;
-  fieldErrors?: Partial<Record<"classId" | "confirmation" | "expectedSpreadsheetUrl", string>>;
+  fieldErrors?: Partial<Record<"classId" | "confirmation" | "classVersion", string>>;
 };
 
 type ClassFormFailure = ClassFormState & { success: false };
@@ -95,18 +95,18 @@ export function parseTeacherSpreadsheetForm(formData: FormData):
 
 export function parseTeacherSpreadsheetRemovalForm(formData: FormData):
   | (TeacherSpreadsheetRemovalFormState & { success: false })
-  | { success: true; id: bigint; confirmation: string; expectedSpreadsheetUrl: string } {
+  | { success: true; id: bigint; confirmation: string; classVersion: string } {
   const id = parseClassId(readSingleFormValue(formData, "classId"));
   const confirmation = readSingleFormValue(formData, "confirmation");
-  const expectedSpreadsheetUrl = normalizeSpreadsheetUrl(readSingleFormValue(formData, "expectedSpreadsheetUrl"));
+  const classVersion = readSingleFormValue(formData, "classVersion");
   const fieldErrors: NonNullable<TeacherSpreadsheetRemovalFormState["fieldErrors"]> = {};
   if (id === null) fieldErrors.classId = "Choose a valid class.";
   if (!confirmation || confirmation.length > 128) fieldErrors.confirmation = "Type the confirmation exactly as shown.";
-  if (!expectedSpreadsheetUrl) fieldErrors.expectedSpreadsheetUrl = "Reload the class before removing its spreadsheet link.";
-  if (Object.keys(fieldErrors).length || id === null || !confirmation || !expectedSpreadsheetUrl) {
+  if (!classVersion) fieldErrors.classVersion = "Reload the class before removing its spreadsheet link.";
+  if (Object.keys(fieldErrors).length || id === null || !confirmation || !classVersion) {
     return { success: false, message: "Check the highlighted fields.", fieldErrors };
   }
-  return { success: true, id, confirmation, expectedSpreadsheetUrl };
+  return { success: true, id, confirmation, classVersion };
 }
 
 export function parseClassForm(

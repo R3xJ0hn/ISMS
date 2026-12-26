@@ -59,7 +59,7 @@ const adminGroups: SidebarLinkGroup[] = [
   {
     title: "Academics",
     items: [
-      { title: "Manage Classes", href: "/portal/classes", icon: ClipboardList, superAdminOnly: true },
+      { title: "Manage Classes", href: "/portal/classes", icon: ClipboardList },
       { title: "Manage Programs", href: "/portal/programs", icon: BookOpen, superAdminOnly: true },
       { title: "Manage Subjects", href: "/portal/subjects", icon: BookOpen, superAdminOnly: true },
       { title: "Academic Terms", href: "/portal/academic-terms", icon: Settings2, superAdminOnly: true },
@@ -86,6 +86,9 @@ const adminGroups: SidebarLinkGroup[] = [
 ];
 
 function getSidebarGroups(role: UserRoleValue): SidebarLinkGroup[] {
+  if (role === UserRole.registrar) return [{ title: "Academics", items: [
+    { title: "Manage Classes", href: "/portal/classes", icon: ClipboardList },
+  ] }];
   if (role === UserRole.admin || role === UserRole.superAdmin) {
     return adminGroups.map((group) => ({
       ...group,

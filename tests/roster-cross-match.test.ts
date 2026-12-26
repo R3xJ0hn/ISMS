@@ -1,26 +1,29 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { canAdmitRosterRow, compareClassRoster, formatClassRosterName, rosterReviewSummary, type DatabaseRosterStudent } from "../lib/classes/roster-cross-match";
+import * as archivedGrades from "../lib/classes/archived-grades";
 import type * as classView from "../lib/classes/class-view";
 import { loadModule } from "./load-module";
 
-test("direct cross-match requests require super admin access before any class or sheet reads", async () => {
+test("direct cross-match requests require grade staff access before any class or sheet reads", async () => {
   const events: string[] = [];
   let permitted = false;
-  const denied = new Error("Super admin required");
+  let role = "superAdmin";
+  const denied = new Error("Grade staff required");
   const { getManagedClassView } = loadModule<typeof classView>("../lib/classes/class-view.ts", {
-    "@/lib/auth": { requireSuperAdmin: async () => {
+    "@/lib/auth": { requireGradeStaff: async () => {
       events.push("authorize");
       if (!permitted) throw denied;
-      return { role: "superAdmin" };
+      return { role };
     } },
     "@/lib/academics/calendar": { academicSelection: {}, getClassCalendar: () => ({ periods: [] }) },
     "@/lib/teachers/records": { visibleClassTeacherWhere: {} },
     "@/lib/prisma": { prisma: { class: { findFirst: async () => {
       events.push("class");
-      return { academicTerm: { name: "First term" }, students: [], spreadsheetUrl: "sheet" };
+      return { archives: [], academicTerm: { name: "First term" }, students: [], spreadsheetUrl: "sheet" };
     } } } },
     "./validation": { parseClassId: BigInt },
+    "./archived-grades": archivedGrades,
     "./roster-data": { rosterStudentSelection: {} },
     "./spreadsheet": { getClassSummary: async () => { events.push("grades"); } },
     "./roster-comparison": { getClassRosterComparison: async (_url: string, _students: unknown, options: { includeProfiles: boolean }) => {
@@ -42,6 +45,13 @@ test("direct cross-match requests require super admin access before any class or
   assert.equal(roster?.crossMatch, null);
   assert.equal((await roster?.comparison)?.success, true);
   assert.deepEqual(events, ["authorize", "class", "badge", "grades"]);
+  assert.equal(view?.record.spreadsheetUrl, "sheet");
+  for (role of ["admin", "registrar"]) {
+    const staffView = await getManagedClassView("19", true);
+    assert.equal(staffView?.crossMatch?.success, true);
+    assert.equal(staffView?.record.spreadsheetUrl, null);
+    assert.equal(staffView?.canManage, role === "admin");
+  }
 });
 
 function student(overrides: Partial<DatabaseRosterStudent> = {}): DatabaseRosterStudent {

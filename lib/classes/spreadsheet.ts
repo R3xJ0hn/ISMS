@@ -9,6 +9,8 @@ import {
 } from "./spreadsheet-errors";
 
 export type ClassSummaryStudent = {
+  archived?: boolean;
+  studentId?: string;
   studentNumber: string;
   studentName: string;
   periodGrades: Record<string, string | null>;

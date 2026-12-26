@@ -8,7 +8,7 @@ export type ClassRosterCrossMatchResult =
   | { success: true; comparison: ClassRosterComparison; profiles?: RosterStudentImage[] }
   | { success: false; message: string };
 
-/** Called by getManagedClassView after its super-admin check. */
+/** Called by getManagedClassView after its grade staff check. */
 export async function getClassRosterComparison(
   spreadsheetUrl: string | null,
   enrolled: readonly RosterDatabaseRecord[],

@@ -1,3 +1,4 @@
+import { archiveLabel } from "./archived-grades";
 import { getStudentRecordReport } from "./student";
 import { getClassCalendar, type ClassCalendar } from "@/lib/academics/calendar";
 import { getClassPeriodVisibility } from "./period-visibility";
@@ -11,6 +12,7 @@ export type StudentClassGrade = Pick<
 > & {
   classId: string;
   classCode: string;
+  archiveLabel: string | null;
   subject: string;
   code: string | null;
   units: string | null;
@@ -51,6 +53,7 @@ export async function getStudentClassGrades({
     return {
       classId: String(row.id),
       classCode: row.classCode,
+      archiveLabel: archiveLabel(row),
       subject: row.subject?.name ?? row.subjectName,
       code: row.subject?.code ?? null,
       units: row.subject?.units?.toString() ?? null,
@@ -72,7 +75,7 @@ export async function getStudentClassGrades({
         ? "available"
         : !calendar.periods.some((p) => p.visible)
           ? "hidden"
-          : !row.spreadsheetUrl
+          : !row.spreadsheetUrl && !archiveLabel(row)
             ? "not_connected"
             : "unavailable",
       message: result.success ? null : result.message,

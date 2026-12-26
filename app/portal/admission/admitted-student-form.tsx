@@ -38,7 +38,7 @@ export type SpreadsheetAdmissionContext = {
   classCode: string;
   studentName: string;
   sheetRow?: number;
-  spreadsheetUrl?: string;
+  classVersion?: string;
 };
 
 const initialState = { success: false, message: "" } satisfies AddAdmittedStudentState;
@@ -378,7 +378,7 @@ export function AddAdmittedStudentModal({ options, lastSchools = [], lastSchools
   const router = useRouter();
   const [open, setOpen] = useState(openInitially);
   const [historical, setHistorical] = useState(false);
-  const enroll = historical && spreadsheetContext?.sheetRow && spreadsheetContext.spreadsheetUrl;
+  const enroll = historical && spreadsheetContext?.sheetRow && spreadsheetContext.classVersion;
   const [photoValid, setPhotoValid] = useState(true);
   const [lastSchoolId, setLastSchoolId] = useState("");
   const formRef = usePreservedFormDraft();
@@ -427,7 +427,7 @@ export function AddAdmittedStudentModal({ options, lastSchools = [], lastSchools
           {enroll && <>
             <input type="hidden" name="classId" value={spreadsheetContext.classId} />
             <input type="hidden" name="sheetRow" value={spreadsheetContext.sheetRow} />
-            <input type="hidden" name="expectedSpreadsheetUrl" value={spreadsheetContext.spreadsheetUrl} />
+            <input type="hidden" name="classVersion" value={spreadsheetContext.classVersion} />
           </>}
           <AdmissionProgramFields options={options} defaults={defaults} historical={historical} />
           <div className="grid gap-4 md:grid-cols-2">

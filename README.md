@@ -208,6 +208,12 @@ npx prisma generate --generator client
 
 The runner applies [the class-code and status upgrade](prisma/updates/20261018_class_code_status.sql) in a transaction. It preserves existing class data and student assignments, gives existing classes a permanent `CLS-` reference and an **Ongoing** status, and checks the result before committing. Repeating it preserves existing codes and statuses. Use this upgrade after `db push` on an empty development database as well.
 
+#### Enable grade archives
+
+For an existing database, apply [the grade archive migration](prisma/updates/20261226_grade_archives.sql) once in a transaction before deploying the updated portal. It adds `grade_archives`, `student_grades`, and `student_period_grades`. Existing classes keep their status. If Prisma already created these tables on a fresh database, apply only the unique index and three checks at the end of the SQL file. Regenerate the Prisma client before building.
+
+Next, apply [the grade correction migration](prisma/updates/20261226_grade_field_changes.sql) once in a transaction. It identifies existing records as complete snapshots. Deploy the updated portal to all instances before publishing corrections. Older readers cannot reconstruct a result from individual field changes.
+
 #### Enable historical student records
 
 For an existing database with required student email and birth date columns, apply [the historical student migration](prisma/updates/20261225_historical_students.sql) once in a transaction. It assigns **Active** to existing students and preserves their admissions, accounts, and class memberships. For a fresh database created from the updated Prisma schema, install only the `students_status_identity_check` constraint from that file. Regenerate the Prisma client and deploy the updated app before entering historical records.
@@ -412,7 +418,7 @@ Use the grading workbook layout expected by the script; an arbitrary spreadsheet
 - Sign in as the assigned teacher, open **My Classes → a class → Overview**, and select the add/edit icon on the spreadsheet connection card to save the Google Sheets link.
 - Open **Classwork** or **Grades** to view the records. Students see only their own records for classes they belong to.
 
-Teachers can open **My Classes → a class → Students** to compare the connected Google Sheet with saved students and class enrollment. The view includes matching issues and enrolled students missing from the sheet, with the same comparison rules as the admin Class view. Database names show saved profile photos, with pastel initials when a photo is unavailable. Use **Refresh** to check again. Comparisons are read-only and available only for the teacher's assigned classes; correct spreadsheet entries in Google Sheets and ask an administrator to update saved student records or enrollment.
+Teachers can search the roster for their assigned class in **Students**. The **Grades** tab lets them export the enrolled students' grades. For live classes, selecting a matched student opens their activity record.
 
 In **Grades**, select an enrolled student's name to view their individual activities and scores in the same layout as the student portal. Names open records only when their student number uniquely matches the class enrollment. Teachers can view all grading periods, including those hidden from students. **Back to grades** returns to the class summary.
 
@@ -439,7 +445,7 @@ Copy the updated [script/app-script.js](script/app-script.js) to Apps Script and
 
 Teachers can release or hide each configured grading period independently through **Overview → Student record visibility**. Hidden periods are withheld from student classwork and grades; the final average and equivalent are also hidden while any configured period is hidden.
 
-Student **My grades** uses the student's saved class enrollments. Choose a school year and academic term to view grades from each connected spreadsheet, using the same `GOOGLE_SCRIPT_URL` and `GOOGLE_SCRIPT_SECRET` service as the class workspace. Subject names/codes, units, instructors, class references, and grading-period definitions come from the database. The page requests only the signed-in student's record and respects each teacher's grading-period visibility; final averages, equivalents, and summary notes stay hidden until all periods are released.
+Student **My grades** lists enrolled classes by school year and academic term. Live grades come from the teacher’s connected spreadsheet. Published grades come from the database, including during corrections. Each student sees only their own results. The teacher’s visibility settings apply to both sources. Final averages, equivalents, and overall notes stay hidden until all periods are released.
 
 My Grades defaults to the latest assigned school year and the term with the highest saved position in that year. Students can choose any other year and term assigned to them. A spreadsheet error appears beside the affected class so other grades remain visible. Grades, Classwork, and To-dos use `lib/classes/student.ts` to recheck identity, enrollment, spreadsheet mapping, and period visibility after each batch of requests.
 
@@ -451,23 +457,42 @@ In **Manage Classes**, use the labeled Branch, School year, Year level, Program,
 
 Class rows are grouped by **School year → Academic term → Year level → Program**. The newest year, highest term position, and highest year level appear first. Programs are alphabetical by code. Column sorting applies within each group. A group's heading repeats when its records continue onto another page.
 
-Every class receives a permanent reference such as **CLS-15**. Search by this code to find the assignment; its reference stays the same when class details change. In Add/Edit Class, administrators can choose **Ongoing**, **Grade finalization** (classes have ended while grades and missing work are being finalized), or **Locked**. These are display statuses for now: they do not restrict teachers' spreadsheet or visibility changes. The **Status** filter helps locate classes in each stage.
+Every class receives a permanent reference such as **CLS-15**. Search by this code or filter by status. Use **Ongoing** during instruction and **Grade finalization** while accepting late work and checking grades. Save the class and check enrollment before selecting **Locked** in Manage Classes.
 
 Teacher and student **My Classes** use the same grouping and order as Manage Classes. Within a group, subjects appear alphabetically. Classes with the same subject are ordered by status, starting with **Ongoing**, then **Grade finalization**, then **Locked**. Every card displays its class code and status. Search by class code, subject, or program, or combine the school year, term, year level, program, and status filters.
 
 In Add/Edit Class, search for saved students by name or number and select a dropdown result. The selected roster shows their names and photos, with a remove button.
 
-**Upload Excel** can match a roster against saved students using `Student Number` and `Name` columns. It is a reference import, not student creation. Check the match preview, confirm the selection, then **save the class** to apply it.
+In **Add Class** or **Edit Class**, choose **Upload Excel → Download roster template**. Use the first worksheet with **Student Number**, **Last Name**, **First Name**, and optionally **Middle Name**. Keep student numbers as text to preserve leading zeros. If you include a middle name, it must match the saved record. Leave it blank or omit the column if unknown. Choose **Validate students** to review each match, then **Save selection**. Unresolved rows are skipped and existing selections are kept. Save the class to apply the roster.
 
 ### View a class and compare its student lists
 
-Click a subject in **Manage Classes** to open **Class view**. The enrollment count appears beside the teacher’s name. Search the roster by name or student number. The table shows student numbers, names, and grade equivalents. Select **Show grades** beside **Equivalent** to reveal the configured grading periods and final averages. On narrow screens, swipe across the table to see more grades. Select **Hide grades** to collapse those columns. Grades come from the connected Google Sheet and attach only to a unique matching student number.
+Click a subject in **Manage Classes** to open **Class view**. The enrollment count appears beside the teacher’s name. Search the roster by name or student number. The table shows student numbers, names, and grade equivalents. Select **Show grades** beside **Equivalent** to reveal the configured grading periods and final averages. On narrow screens, swipe across the table to see more grades. Select **Hide grades** to collapse those columns. Live grades match by student number. Archived grades link directly to the saved student record. Expand the grade columns to see available scores and overall notes.
 
-Expand **Class details** to edit the class or change its status. The status saves as soon as you select it. If no Google Sheet is connected, hover over or focus the amber badge for instructions. The **Upload** button is a placeholder and is disabled. When a connected roster has issues, **Needs review** shows the count even with the panel closed. Select the badge on the class roster to open cross-match.
+Expand **Class details** to edit a live class, change its status, or open cross-match. **Needs review** shows how many roster entries need attention.
 
-Use **Refresh grades** beside the roster search after spreadsheet changes. Choose **Export → Excel (.xlsx)** to download every enrolled student, including students outside the current search or page. The workbook includes grades and a separate sheet of class details. Missing matches and unavailable grades are labeled explicitly. Student numbers retain their leading zeros. Enrollment remains visible and exportable if the spreadsheet cannot be loaded.
+#### Publish or correct official grades
 
-Only a super admin can open **Class details → Google Sheets cross-match** to compare the connected spreadsheet with the database. This reads names from **INPUT column B** and student numbers from **column F**, starting at **row 11**. It does not depend on the REPORT tab, so you can investigate roster problems even when the grade summary fails. Enable **INPUT!G7** to allow the roster to be read.
+1. In **Manage Classes**, choose **Locked** or open **Class details → Archive sheet**. The portal reads the existing Apps Script `all_students` report. No script changes are required for archiving.
+2. Choose **Validate grades**. Review the roster, period grades, average, equivalent, and overall note. Resolve missing, duplicate, or invalid records. Check name differences and any sheet rows excluded because the student is not enrolled. Acknowledge warnings only after reviewing them.
+3. Choose **Lock and archive**. The portal rechecks the source and enrollment. If anything changed, review the new preview. Saving the grades and locking the class happen in one transaction.
+4. Open **Class details → Archive history** to check the saved results. Deleting or changing the spreadsheet no longer affects the official grades. Activities, individual scores, and per-period notes are excluded. Cross-match still needs the original sheet when explicitly opened.
+
+**Older classes** marked **Archive required** need a first upload. In **Class details → Upload grades**, download the prefilled template. On the first worksheet, supply **Student Number**, **Last Name**, **First Name**, optional **Middle Name**, and **Equivalent**. Keep student numbers as text. Use the portal grading scale or **INC**. Period columns follow the class curriculum. Leave unavailable periods, **Average**, and **Notes** empty. Missing scores remain unknown. Include one row for every enrolled student and remove unrelated rows. Upload an XLSX, XLS, or CSV file up to 5 MB and 2,000 students, then validate and confirm.
+
+**Corrections** require an Admin or Super Admin. Change **Locked** to **Grade finalization**, enter a reason, and correct the source. Submit the full roster again. Compare **Official** and **Proposed** values for each changed field. Expand **View full roster** to check unchanged students. For file corrections, download the template with the official grades filled in. Omit an optional column to keep its values. Blank cells in a supplied column clear those values after a warning.
+
+The first version saves every student. Later versions save only the period grades, average, equivalent, or overall note that changed for each student. For example, correcting one midterm score adds one student revision and one period score. The other scores carry forward. If nothing changed, choose **Re-lock and keep** to keep the existing version. The class roster remains protected. The previous grades stay official until the new version saves.
+
+**Archive history** shows how many records were saved and how many carried forward. Opening a version shows the entire class as of that publication. Earlier full archives remain readable. Keep all versions because later ones depend on earlier records.
+
+**Permissions** allow Admin and Super Admin to manage classes and publish grades. Registrar can view and export grades, inspect cross-match, and upload the first file for an already locked class. Only Super Admin can open the source spreadsheet from the portal. Assigned teachers can connect or replace links on unlocked classes. Google Drive sharing remains separate.
+
+#### Export grades and check the roster
+
+Use **Refresh grades** beside the roster search after spreadsheet changes. Choose **Export → Excel (.xlsx)** to download every enrolled student, including students outside the current search or page. The first columns are **Student number**, **Last name**, **First name**, and **Middle name**. Suffixes appear with the last name. Missing middle names stay blank. Grade uploads accept these columns or the combined **Student Name** column from older templates. The workbook includes grades and a separate sheet of class details. Missing matches and unavailable grades are labeled explicitly. Student numbers retain their leading zeros. Enrollment remains visible and exportable if the spreadsheet cannot be loaded.
+
+Admin, Registrar, and Super Admin can open **Class details → Google Sheets cross-match** to compare the connected spreadsheet with the database. This reads names from **INPUT column B** and student numbers from **column F**, starting at **row 11**. It does not depend on the REPORT tab, so you can investigate roster problems even when the grade summary fails. Enable **INPUT!G7** to allow the roster to be read.
 
 The comparison matches exact student numbers, preserving capitalization and leading zeros. Database names display in the sheet's **Last name Suffix, First name Middle name** format. Name checks compare the last name and complete first name, including every word of a multiword first name. Middle names and common suffixes such as Jr., Sr., II, and III do not cause false differences when they are omitted or placed differently in the sheet. Comparison ignores capitalization, extra whitespace, and spacing around the comma, while keeping compound surnames, given-name words, and accents. **Name differs** stays amber; other issues are red.
 
@@ -478,9 +503,9 @@ Use **Sheet roster** to see every row, **Flagged** to investigate issues, **Matc
 - **Not found in database → Admit** opens the admission form over the comparison with the student number and class details filled in. Confirm the name and number. For former students choose **Historical student**, then **Save and enroll** to save both records together or **Save only** to skip enrollment. For a regular admission, save the form and then select **Enroll**. The comparison refreshes in place. Clear the **Not found in database** filter to see the saved student.
 - **Missing from sheet → Unenroll** removes only that class membership after confirmation; the student record is kept.
 
-Actions recheck the current spreadsheet and database before saving. Duplicate or ambiguous identities cannot be enrolled automatically. Reopen a Locked class before changing its membership. **Refresh** reloads the comparison. These actions never change the Google Sheet.
+Actions recheck the current spreadsheet and database before saving. Duplicate or ambiguous identities cannot be enrolled automatically. An administrator can reopen an older locked class to fix enrollment before its first archive. Published rosters remain protected. **Refresh** reloads the comparison. These actions never change the Google Sheet.
 
-Teachers can use the **Students** tab in an assigned class to search enrolled students and open their activity records.
+Teachers can open activity records while the class is live. Archived results contain grades and overall notes only.
 
 Existing Apps Script installations must copy the updated [script/app-script.js](script/app-script.js) and update their deployed version to enable the new `class_roster` action. Keep the same deployment URL and shared secret.
 

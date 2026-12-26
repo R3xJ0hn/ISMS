@@ -4,27 +4,27 @@ import { useRef, useState } from "react";
 import { BookOpen, Pencil, Plus, X } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { Button } from "@/components/ui/button";
-import { normalizeSpreadsheetUrl } from "@/lib/classes/validation";
+
 import { classroomTheme } from "@/lib/portal/theme";
 import { cn } from "@/lib/utils";
 import { SpreadsheetLinkForm, SpreadsheetRemoveForm } from "./spreadsheet-link-form";
 
-export function SpreadsheetConnectionCard({ classId, classCode, spreadsheetUrl }: { classId: string; classCode: string; spreadsheetUrl: string | null }) {
-  const linked = Boolean(spreadsheetUrl && normalizeSpreadsheetUrl(spreadsheetUrl));
+export function SpreadsheetConnectionCard({ classId, classCode, classVersion }: { classId: string; classCode: string; classVersion: string | null }) {
+  const linked = Boolean(classVersion);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [dialogSpreadsheetUrl, setDialogSpreadsheetUrl] = useState(spreadsheetUrl);
+  const [dialogClassVersion, setDialogClassVersion] = useState(classVersion);
   const [removing, setRemoving] = useState(false);
   const [removalAttempt, setRemovalAttempt] = useState(0);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const ActionIcon = linked ? Pencil : Plus;
   const actionLabel = linked ? "Edit Google Sheets link" : "Add Google Sheets link";
   const statusColor = linked ? "text-emerald-700" : "text-red-700";
-  const dialogLinked = Boolean(dialogSpreadsheetUrl && normalizeSpreadsheetUrl(dialogSpreadsheetUrl));
+  const dialogLinked = Boolean(dialogClassVersion);
 
   function changeOpen(nextOpen: boolean) {
     if (busy) return;
-    if (nextOpen) setDialogSpreadsheetUrl(spreadsheetUrl);
+    if (nextOpen) setDialogClassVersion(classVersion);
     setOpen(nextOpen);
     if (!nextOpen) setRemoving(false);
   }
@@ -63,11 +63,11 @@ export function SpreadsheetConnectionCard({ classId, classCode, spreadsheetUrl }
           </div>
           <div className="relative overflow-hidden">
             <div inert={removing} aria-hidden={removing} className={cn("min-w-0 transition-transform duration-300 ease-in-out motion-reduce:transition-none", removing ? "absolute inset-x-0 top-0 -translate-x-full" : "relative translate-x-0")}>
-              <SpreadsheetLinkForm classId={classId} spreadsheetUrl={dialogSpreadsheetUrl} active={!removing}
+              <SpreadsheetLinkForm classId={classId} classVersion={dialogClassVersion} active={!removing}
                 onCancel={() => changeOpen(false)} onRemove={dialogLinked ? showRemoval : undefined} onPendingChange={setBusy} />
             </div>
-            {dialogLinked && dialogSpreadsheetUrl && <div inert={!removing} aria-hidden={!removing} className={cn("min-w-0 transition-transform duration-300 ease-in-out motion-reduce:transition-none", removing ? "relative translate-x-0" : "absolute inset-x-0 top-0 translate-x-full")}>
-              <SpreadsheetRemoveForm key={removalAttempt} classId={classId} classCode={classCode} spreadsheetUrl={dialogSpreadsheetUrl} active={removing}
+            {dialogLinked && dialogClassVersion && <div inert={!removing} aria-hidden={!removing} className={cn("min-w-0 transition-transform duration-300 ease-in-out motion-reduce:transition-none", removing ? "relative translate-x-0" : "absolute inset-x-0 top-0 translate-x-full")}>
+              <SpreadsheetRemoveForm key={removalAttempt} classId={classId} classCode={classCode} classVersion={dialogClassVersion} active={removing}
                 onCancel={() => { if (!busy) setRemoving(false); }} onPendingChange={setBusy} />
             </div>}
           </div>

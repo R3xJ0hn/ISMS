@@ -1,12 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { ChevronDown, ChevronsRight, CircleAlert, Download, FileSpreadsheet, RefreshCw } from "lucide-react";
-import { DropdownMenu } from "radix-ui";
-import { useRef, useState, type ReactNode } from "react";
+import { ChevronsRight, CircleAlert, RefreshCw } from "lucide-react";
+import { ExportGrades } from "@/components/classroom/export-grades";
+import { useState, type ReactNode } from "react";
 import { InteractivePortalTable, type InteractiveTableColumn } from "@/components/portal/interactive-table";
 import { StudentIdentity } from "@/components/portal/student-identity";
-import { usePortalToast } from "@/components/portal/toasts";
 import { Button } from "@/components/ui/button";
 import type { EnrolledClassStudent } from "@/lib/classes/enrolled-grades";
 import type { ClassGradeExportDetails } from "@/lib/classes/grade-export";
@@ -18,6 +17,7 @@ type RosterProps = {
   exportDetails: ClassGradeExportDetails;
   refreshHref: string;
   gradeError?: string;
+  canManage: boolean;
 };
 
 function gradeText(value?: string | null) {
@@ -35,9 +35,12 @@ function Equivalent({ grades }: Pick<EnrolledClassStudent, "grades">) {
 }
 
 function studentColumns(
-  { periods, gradeAvailability }: ClassGradeExportDetails,
+  { gradeAvailability }: ClassGradeExportDetails,
   expanded: boolean,
   toggle: ReactNode,
+  canManage: boolean,
+  fields: ReturnType<typeof classGradeFields>,
+  hasNotes: boolean,
 ) {
   const columns: InteractiveTableColumn<EnrolledClassStudent>[] = [
     {
@@ -56,7 +59,7 @@ function studentColumns(
         expanded ? "w-28 min-w-28 @xs:w-36 @xs:min-w-36 @sm:w-44 @sm:min-w-44 @2xl:w-56 @2xl:min-w-56 @5xl:w-[25%]" : "w-[41%] @xs:w-[43%] @sm:w-[46%]",
       ),
       className: "sticky left-0 bg-card",
-      cell: (student) => (
+      cell: (student) => !canManage ? <StudentIdentity id={student.id} name={student.name} imageUrl={student.imageUrl} /> : (
         <Link
           href={`/portal/students/record/${student.id}`}
           prefetch={false}
@@ -85,7 +88,7 @@ function studentColumns(
     },
   ];
   if (expanded) {
-    for (const [header, field] of classGradeFields(periods)) {
+    for (const [header, field] of fields) {
       const average = field === "average";
       columns.push({
         header: average ? "Final average" : header,
@@ -98,73 +101,28 @@ function studentColumns(
         cell: ({ grades }) => gradeText(getClassGradeValue(grades, field)),
       });
     }
+    if (hasNotes) columns.push({
+      header: "Overall note",
+      className: "min-w-52 max-w-sm whitespace-pre-wrap",
+      cell: ({ grades }) => gradeText(grades?.note),
+    });
   }
   return columns;
 }
 
-function ExportGrades({ students, exportDetails }: Pick<RosterProps, "students" | "exportDetails">) {
-  const notify = usePortalToast();
-  const exportingRef = useRef(false);
-  const [exporting, setExporting] = useState(false);
-
-  async function exportExcel() {
-    if (exportingRef.current || !students.length) return;
-    exportingRef.current = true;
-    setExporting(true);
-    try {
-      const [exporter, XLSX] = await Promise.all([
-        import("@/lib/classes/grade-export"),
-        import("xlsx"),
-      ]);
-      XLSX.writeFile(
-        exporter.createClassGradesWorkbook(exportDetails, students),
-        exporter.classGradesExportFilename(exportDetails.classCode),
-        { bookType: "xlsx", compression: true },
-      );
-    } catch {
-      notify("Unable to export class grades right now. Please try again.", "error");
-    } finally {
-      exportingRef.current = false;
-      setExporting(false);
-    }
-  }
-
-  return (
-    <DropdownMenu.Root>
-      <DropdownMenu.Trigger asChild>
-        <Button size="sm" type="button" disabled={!students.length || exporting} aria-busy={exporting} title="Export"
-          className="h-9 bg-violet-700 text-white hover:bg-violet-800">
-          <Download aria-hidden="true" />
-          <span className="sr-only @md:not-sr-only">{exporting ? "Exporting..." : "Export"}</span>
-          <ChevronDown aria-hidden="true" className="hidden @md:block" />
-        </Button>
-      </DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content align="end" sideOffset={6}
-          className="z-[80] max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-card p-1 text-card-foreground shadow-lg">
-          <DropdownMenu.Label className="px-3 py-2 text-xs text-muted-foreground">
-            All enrolled students ({students.length})
-          </DropdownMenu.Label>
-          <DropdownMenu.Item onSelect={exportExcel} disabled={exporting}
-            className="flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-sm outline-none focus:bg-muted">
-            <FileSpreadsheet aria-hidden="true" className="size-4 text-emerald-700" />
-            Excel (.xlsx)
-          </DropdownMenu.Item>
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
-  );
-}
-
-export function ClassStudentsTable({ students, exportDetails, refreshHref, gradeError }: RosterProps) {
+export function ClassStudentsTable({ students, exportDetails, refreshHref, gradeError, canManage }: RosterProps) {
   const [showGrades, setShowGrades] = useState(false);
   const [onlyUnmatched, setOnlyUnmatched] = useState(false);
   const { gradeAvailability } = exportDetails;
   const available = gradeAvailability === "Available";
-  const expanded = available && showGrades;
+  const fields = classGradeFields(exportDetails.periods).filter(([, key]) =>
+    students.some(({ grades }) => getClassGradeValue(grades, key) != null));
+  const hasNotes = students.some(({ grades }) => Boolean(grades?.note));
+  const hasDetails = hasNotes || fields.length > 0 || students.some(student => !student.grades);
+  const expanded = available && hasDetails && showGrades;
   const unmatched = expanded ? students.filter((student) => !student.grades) : [];
   const filtered = onlyUnmatched && unmatched.length > 0;
-  const toggle = available && students.length > 0 && (
+  const toggle = available && hasDetails && students.length > 0 && (
     <Button
       type="button"
       size="sm"
@@ -211,7 +169,7 @@ export function ClassStudentsTable({ students, exportDetails, refreshHref, grade
       )}
       <InteractivePortalTable
         rows={filtered ? unmatched : students}
-        columns={studentColumns(exportDetails, expanded, toggle)}
+        columns={studentColumns(exportDetails, expanded, toggle, canManage, fields, hasNotes)}
         rowKey={(student) => student.id}
         searchValue={(student) => `${student.name} ${student.studentNumber ?? ""} ${student.grades?.remarks ?? ""}`}
         searchLabel="Search enrolled students"

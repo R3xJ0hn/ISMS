@@ -62,7 +62,7 @@ export default async function StudentClassroomDetailPage({ params, searchParams 
   const gradeContent = (
     <section className="min-w-0 overflow-hidden rounded-xl border bg-card shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b p-5">
-        <div className="min-w-0 flex-1"><h2 className="font-semibold">My class grades</h2><p className="mt-1 text-sm text-muted-foreground [overflow-wrap:anywhere]">Your grade summary for {assignedClass.subjectName}.</p></div>
+        <div className="min-w-0 flex-1"><h2 className="font-semibold">My class grades</h2><p className="mt-1 text-sm text-muted-foreground [overflow-wrap:anywhere]">{assignedClass.archiveLabel ?? "Grade summary"} · {assignedClass.subjectName}</p></div>
         <Button asChild variant="outline" size="sm"><a href={`/portal/classroom/${assignedClass.id}?tab=grades`}><RefreshCw aria-hidden="true" />Refresh</a></Button>
       </div>
       {!grades.success ? (

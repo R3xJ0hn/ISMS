@@ -38,6 +38,9 @@ export type ClassTableRow = {
   studentCount?: number;
   studentPreviews?: ClassStudentPreview[];
   spreadsheetLinked: boolean;
+  archiveLabel?: string | null;
+  archiveVersion?: number;
+  canManage?: boolean;
 };
 
 type ReviewProps = {
@@ -69,6 +72,8 @@ function RosterReviewMark({ record, review, loading, error }: ReviewProps) {
 }
 
 function ClassRecords(props: ReviewProps) {
+  const { archiveLabel, id, archiveVersion } = props.record;
+  if (archiveLabel) return <Link href={`/portal/classes/${id}`} className={cn("inline-flex rounded-md px-2 py-1 text-xs font-medium hover:underline", archiveVersion ? "bg-violet-50 text-violet-800" : "bg-amber-50 text-amber-900")}>{archiveLabel}</Link>;
   return <div className="flex flex-col items-start gap-1">
     <span className={`inline-flex items-center gap-1.5 text-xs ${props.record.spreadsheetLinked ? "text-muted-foreground" : "font-medium text-red-700"}`}>
       <FileSpreadsheet className="size-3.5 shrink-0" aria-hidden="true" />{props.record.spreadsheetLinked ? "Sheet connected" : "No spreadsheet"}
@@ -94,6 +99,7 @@ function ClassStudents({ record }: { record: ClassTableRow }) {
 }
 
 function EditClassLink({ record }: { record: ClassTableRow }) {
+  if (!record.canManage || record.archiveLabel) return null;
   return <Button asChild variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-violet-700">
     <Link href={`/portal/classes/${record.id}/edit`} title={`Edit ${record.classCode}`}
       aria-label={`Edit ${record.subjectName} for ${record.sectionName}, ${record.schoolYear}`}>
@@ -247,7 +253,7 @@ function ClassFilterMenu({ controls, filters, onChange }: {
 }
 
 export function ClassesTable({ classes }: { classes: ClassTableRow[] }) {
-  const { records, renderStatus } = useClassStatuses(classes);
+  const { records, renderStatus, archiveDialog } = useClassStatuses(classes);
   const { report, loading, error, refresh } = useClassRosterReviews();
   const reviews = new Map(report?.classes.map((review) => [review.id, review]) ?? []);
   const [filters, setFilters] = useState(emptyFilters);
@@ -283,6 +289,7 @@ export function ClassesTable({ classes }: { classes: ClassTableRow[] }) {
   return (
     <div className="@container [&_[role=searchbox]]:rounded-lg [&_[role=searchbox]]:border-slate-200">
       {error && <p role="alert" className="border-b border-amber-100 bg-amber-50 px-4 py-2 text-xs text-amber-900">{error}</p>}
+      {archiveDialog}
       <InteractivePortalTable
         resetKey={JSON.stringify([filters, reviewFilter])}
         resetBehavior="page"

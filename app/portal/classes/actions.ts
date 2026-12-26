@@ -4,12 +4,17 @@ import { isRedirectError } from "next/dist/client/components/redirect-error";
 import { getClassRosterReviewReport } from "@/lib/classes/roster-review";
 import { createClass, updateClass, updateClassStatus } from "@/lib/classes/admin";
 import { updateCrossMatchEnrollment } from "@/lib/classes/roster-actions";
-import { requireSuperAdmin } from "@/lib/auth";
+import { publishClassGrades } from "@/lib/classes/grade-archive";
+import { requireAdmin } from "@/lib/auth";
 import { getAdmissionLastSchools } from "@/lib/admission/catalog";
 import { getPortalAdmissionOptions } from "@/lib/portal/admission-options";
 
+export async function archiveGradesAction(form: FormData) {
+  return publishClassGrades(form);
+}
+
 export async function getCrossMatchAdmissionOptions() {
-  await requireSuperAdmin();
+  await requireAdmin();
   const [options, lastSchools] = await Promise.all([getPortalAdmissionOptions(), getAdmissionLastSchools()]);
   return { options, lastSchools: lastSchools.schools, lastSchoolsError: lastSchools.error };
 }

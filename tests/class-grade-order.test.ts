@@ -7,6 +7,9 @@ import * as visibility from "../lib/classes/period-visibility";
 import * as names from "../lib/employees/names";
 import * as utils from "../lib/utils";
 import * as presentation from "../lib/classes/presentation";
+import { reviewGrades } from "../lib/classes/archive-validation";
+import type * as spreadsheet from "../lib/classes/spreadsheet";
+import * as archivedGrades from "../lib/classes/archived-grades";
 import * as previews from "../lib/classes/student-preview";
 import * as validation from "../lib/classes/validation";
 import * as spreadsheetErrors from "../lib/classes/spreadsheet-errors";
@@ -20,7 +23,7 @@ function row({ id = 1, schoolYear = "2026-2027", position = 1, termId = 11,
   { id?: number; schoolYear?: string; position?: number; termId?: number; termName?: string;
     yearLevel?: StudentAssignedClass["yearLevel"]; code?: string; subject?: string; status?: StudentAssignedClass["status"] } = {}): StudentAssignedClass {
   return {
-    id: BigInt(id), classCode: `CLS-${id}`, status, subjectName: subject, sectionName: "A", schoolYear,
+    archives: [], id: BigInt(id), classCode: `CLS-${id}`, status, subjectName: subject, sectionName: "A", schoolYear,
     yearLevel, programId: code === "ACT" ? 1n : 2n, spreadsheetUrl: "https://docs.google.com/spreadsheets/d/synthetic/edit",
     academicTermId: BigInt(termId),
     academicTerm: {
@@ -61,7 +64,7 @@ function harness(rows: StudentAssignedClass[], afterRead = rows) {
   let reads = 0;
   const modules: Record<string, unknown> = {
     "server-only": {}, "@/lib/academics/calendar": calendar, "./period-visibility": visibility,
-    "@/lib/employees/names": names, "@/lib/utils": utils, "./student-preview": previews,
+    "@/lib/employees/names": names, "@/lib/utils": utils, "./student-preview": previews, "./archived-grades": archivedGrades,
     "./grouping": grouping, "./presentation": presentation, "./validation": validation,
     "./spreadsheet-errors": spreadsheetErrors,
     "@/lib/portal/student": { getCurrentStudent: async () => student, studentClassMembershipWhere: (studentId: bigint) => ({ studentId }) },
@@ -200,7 +203,7 @@ test("class list items expose display fields and bounded thumbnails only", () =>
   }
 });
 
-test("Apps Script returns the selected student's REPORT grades and the configured periods", () => {
+test("Apps Script returns the selected student's REPORT grades and the configured periods", async () => {
   const script = loadAppsScript();
   const inputRows = [
     ["", "Santos, Maria", "", "", "", "0001", "", "First note"],
@@ -225,6 +228,58 @@ test("Apps Script returns the selected student's REPORT grades and the configure
   assert.deepEqual(Array.from(individual.grades, (grade) => grade.Value), [0, 94, 47, 5, "Second note"]);
   assert.deepEqual(Array.from(individual.periods, ({ period }) => period), ["Opening", "Closing"]);
   assert.deepEqual(individual.periods, script.getAllClassworks(book, input, {}, scheme).periods);
+  // Feed an actual Apps Script report into the portal without calling Google.
+  const api = loadModule<typeof spreadsheet>("../lib/classes/spreadsheet.ts", {
+    "./validation": validation, "./presentation": presentation, "./spreadsheet-errors": spreadsheetErrors,
+  }, {
+    URL, AbortSignal, TextDecoder,
+    process: { env: { GOOGLE_SCRIPT_URL: "https://script.google.com/macros/s/test/exec", GOOGLE_SCRIPT_SECRET: "test" } },
+    fetch: async (_url: string, { body }: { body: string }) => {
+      assert.equal(JSON.parse(body).action, "all_students");
+      return Response.json({ action: "all_students", success: true, calendar_version: 2, data: all });
+    },
+  });
+  const mapping = calendar.getClassCalendar(row());
+  mapping.periods.forEach((period, i) => Object.assign(period, scheme.periods[i]));
+  const report = await api.getClassSummary(row().spreadsheetUrl!, mapping);
+  assert.ok(report.success, !report.success ? report.message : undefined);
+  const review = reviewGrades(report.students, [
+    { id: "5", name: "Santos, Maria", studentNumber: "0001" },
+    { id: "6", name: "Cruz, Ana", studentNumber: "0002" },
+  ], mapping, false);
+  assert.deepEqual(review.errors, []);
+  const ana = review.grades.find(grade => grade.studentId === "6");
+  assert.equal(ana?.average, "47");
+  assert.equal(ana?.remarks, "5.00");
+  assert.equal(ana?.note, "Second note");
+  assert.deepEqual(ana?.periodGrades, { p1: "0", p2: "94" });
   inputRows[0][5] = "0002";
   assert.throws(() => script.getStudentRecord(book, input, {}, "0002", scheme), /Spreadsheet request/);
+});
+
+test("locked and reopened grades use the last official version without a sheet read", async () => {
+  const subject = row({ status: "locked" });
+  const portal = harness([subject]);
+  const getGrade = async () => (await portal.grades.getStudentClassGrades()).grades[0];
+  assert.equal((await getGrade()).availability, "unavailable");
+  subject.archives = [{
+    id: 1n, isCurrent: true, version: 1, source: "excel", lockedAt: new Date(), reopenedAt: null,
+    grades: [{ studentId: student.id, student, average: null, equivalent: "1.75", notes: "Overall", periods: [], changedFields: [] }],
+  }];
+  subject.archives[0].isCurrent = false;
+  subject.archives.unshift({ ...subject.archives[0], id: 2n, version: 2, isCurrent: true, grades: [] });
+  const grade = await getGrade();
+  assert.equal(grade.archiveLabel, "Excel archive · v2");
+  assert.equal(grade.average, null);
+  assert.equal(grade.remarks, "1.75");
+  assert.equal(grade.note, "Overall");
+  subject.spreadsheetUrl = null;
+  subject.status = "gradeFinalization";
+  subject.archives[0].reopenedAt = new Date();
+  assert.equal((await getGrade()).remarks, "1.75");
+  subject.gradingPeriods[1].visible = false;
+  const hidden = await getGrade();
+  assert.equal(hidden.remarks, null);
+  assert.equal(hidden.note, null);
+  assert.equal(portal.reads, 0);
 });

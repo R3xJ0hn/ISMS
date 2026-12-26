@@ -562,8 +562,8 @@ export function ClassForm(props: ClassFormProps) {
           >
             {availableLevels.map((level) => <option key={level.value} value={level.value}>{level.label}</option>)}
           </ClassField>
-          <ClassField {...fieldProps} name="status" label="Class status" wide>
-            {classStatusOptions.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}
+          <ClassField {...fieldProps} name="status" label="Class status · Lock after saving in Manage Classes" wide>
+            {classStatusOptions.filter(s => s.value !== "locked").map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}
           </ClassField>
         </div>
       </fieldset>

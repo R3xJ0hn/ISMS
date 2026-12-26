@@ -52,6 +52,7 @@ function GradeSubject({
               {grade.classCode}
             </span>
             <span className="min-w-0 wrap-anywhere">{grade.sectionName}</span>
+            {grade.archiveLabel && <span>{grade.archiveLabel}</span>}
           </div>
         </div>
         <span
@@ -145,10 +146,12 @@ export function StudentGradesTable({
     ...grade,
     ...getVisiblePeriodGrades(grade, grade.periodVisibility),
   }));
+  const hasAverage = rows.some(g => !g.archiveLabel || g.average !== null);
+  const periodsFor = (g: StudentClassGrade) => g.calendar.periods.filter(p => !g.archiveLabel || g.periodGrades[p.key] != null || !g.periodVisibility[p.key]);
   const gradingPeriods = [
     ...new Set(
       rows.flatMap((grade) =>
-        grade.calendar.periods.map((period) => period.name),
+        periodsFor(grade).map((period) => period.name),
       ),
     ),
   ];
@@ -200,16 +203,16 @@ export function StudentGradesTable({
                       : (grade.remarks ?? "-")}
                   </dd>
                 </div>
-                <div className="min-w-0 text-right">
+                {(!grade.archiveLabel || grade.average !== null) && <div className="min-w-0 text-right">
                   <dt className="text-xs text-muted-foreground">
                     Final average
                   </dt>
                   <dd className="mt-1 wrap-anywhere text-base font-medium tabular-nums">
                     {averageValue(grade)}
                   </dd>
-                </div>
+                </div>}
               </dl>
-              <details className="group/quarters mt-2 min-w-0">
+              {periodsFor(grade).length > 0 && <details className="group/quarters mt-2 min-w-0">
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-3 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
                   Grading periods
                   <ChevronDown
@@ -218,7 +221,7 @@ export function StudentGradesTable({
                   />
                 </summary>
                 <dl className="min-w-0 divide-y divide-border/50">
-                  {grade.calendar.periods.map(({ name: label, key: field }) => (
+                  {periodsFor(grade).map(({ name: label, key: field }) => (
                     <div
                       key={field}
                       className="flex min-w-0 items-baseline justify-between gap-4 py-2"
@@ -232,7 +235,7 @@ export function StudentGradesTable({
                     </div>
                   ))}
                 </dl>
-              </details>
+              </details>}
               {grade.note && (
                 <dl className="mb-3 border-t border-border/60 pt-3 text-sm">
                   <div>
@@ -268,7 +271,7 @@ export function StudentGradesTable({
               {gradingPeriods.map((period) => (
                 <col key={period} />
               ))}
-              <col className="w-25" />
+              {hasAverage && <col className="w-25" />}
               <col className="w-31" />
             </colgroup>
             <thead className="border-b border-border text-[11px] font-medium text-muted-foreground">
@@ -291,7 +294,7 @@ export function StudentGradesTable({
                 )}
                 <th
                   scope="colgroup"
-                  colSpan={2}
+                  colSpan={hasAverage ? 2 : 1}
                   className="border-l border-amber-200/40 bg-amber-50/70 px-3 py-3 text-center text-[10px] font-semibold uppercase tracking-wider text-[#927044] dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-[#c6ac87]"
                 >
                   Final result
@@ -307,12 +310,12 @@ export function StudentGradesTable({
                     {period}
                   </th>
                 ))}
-                <th
+                {hasAverage && <th
                   scope="col"
                   className="border-l border-amber-200/40 bg-amber-50/40 px-3 pb-3 pt-1 text-center text-xs font-medium dark:border-amber-900/40 dark:bg-amber-950/10"
                 >
                   Final average
-                </th>
+                </th>}
                 <th
                   scope="col"
                   className="bg-amber-50/70 px-3 pb-3 pt-1 text-center text-xs font-semibold text-[#927044] dark:bg-amber-950/20 dark:text-[#c6ac87]"
@@ -368,9 +371,9 @@ export function StudentGradesTable({
                       </td>
                     );
                   })}
-                  <td className="border-l border-amber-200/30 bg-amber-50/20 px-3 py-5 text-center align-middle tabular-nums dark:border-amber-900/30 dark:bg-amber-950/5">
+                  {hasAverage && <td className="border-l border-amber-200/30 bg-amber-50/20 px-3 py-5 text-center align-middle tabular-nums dark:border-amber-900/30 dark:bg-amber-950/5">
                     <FinalGradeValue grade={grade} />
-                  </td>
+                  </td>}
                   <td className="bg-amber-50/60 px-3 py-5 text-center align-middle tabular-nums dark:bg-amber-950/15">
                     <FinalGradeValue grade={grade} equivalent />
                   </td>
