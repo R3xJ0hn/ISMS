@@ -1,10 +1,11 @@
-import { requireSuperAdmin } from "@/lib/auth";
+import { requireAdmin } from "@/lib/auth";
 import { Prisma } from "@/lib/generated/prisma/client";
-import { UserRole } from "@/lib/generated/prisma/enums";
+import { classTeacherFilter } from "./options";
+import { visibleClassTeacherWhere } from "@/lib/teachers/records";
 import { prisma } from "@/lib/prisma";
 import { isAcademicLevelAllowedForProgram } from "@/lib/academic-levels";
-import { revalidatePath } from "next/cache";
-import { parseClassForm, type ClassFormState } from "./validation";
+import { refreshClassPages } from "./cache";
+import { parseClassForm, parseClassStatusForm, type ClassFormState, type ClassStatusFormState } from "./validation";
 
 function missingClassError(): ClassFormState {
   return {
@@ -17,8 +18,8 @@ function missingClassError(): ClassFormState {
 function missingTeacherError(): ClassFormState {
   return {
     success: false,
-    message: "Choose a saved teacher with an active Teacher account.",
-    fieldErrors: { teacherId: "This teacher profile is no longer available." },
+    message: "Choose a saved, non-resigned employee with the Teacher role.",
+    fieldErrors: { teacherId: "This teacher employee is no longer available for class assignment." },
   };
 }
 
@@ -100,30 +101,17 @@ function saveClassError(error: unknown): ClassFormState {
   };
 }
 
-function refreshClassPages(id: bigint) {
-  for (const path of [
-    "/portal/classes",
-    `/portal/classes/${id}`,
-    `/portal/classes/${id}/edit`,
-    "/portal/my-classes",
-    `/portal/my-classes/${id}`,
-    "/portal/classroom",
-    `/portal/classroom/${id}`,
-    "/portal/grades",
-  ])
-    revalidatePath(path);
-}
-
 async function saveClass(
   formData: FormData,
   mode: "create" | "edit",
 ): Promise<ClassFormState> {
-  await requireSuperAdmin();
+  const admin = await requireAdmin();
   const parsed = parseClassForm(formData, mode);
   if (!parsed.success) return parsed;
 
   const id = parsed.id;
   if (mode === "edit" && id === undefined) return missingClassError();
+  if (parsed.data.status === "locked") return { success: false, message: "Save the class first, then lock and archive it from Manage Classes." };
   let savedId = id;
   let result: ClassFormState;
   try {
@@ -133,11 +121,14 @@ async function saveClass(
           id === undefined
             ? null
             : await transaction.class.findUnique({
-                where: { id },
-                select: { id: true, programId: true, academicTermId: true },
+                where: { id, teacher: visibleClassTeacherWhere },
+                select: { id: true, programId: true, academicTermId: true, spreadsheetUrl: true, status: true, archives: { take: 1, select: { id: true } } },
               });
         if (id !== undefined && !existingAssignment) return missingClassError();
 
+        if (existingAssignment && (existingAssignment.status === "locked" || existingAssignment.archives.length)) {
+          return { success: false, message: "The archived class and enrollment are protected. Use grade correction to revise grades." };
+        }
         const academicTerm = await transaction.academicTerm.findUnique({
           where: { id: parsed.data.academicTermId },
           include: { periods: true },
@@ -150,12 +141,17 @@ async function saveClass(
               term: "This term is no longer available or has no periods.",
             },
           };
-        const teacher = await transaction.teacher.findFirst({
+        // Activation uses the same employee lock, keeping the profile stable in either order.
+        const locked = await transaction.$queryRaw<Array<{ id: bigint }>>(
+          Prisma.sql`SELECT "id" FROM "employees" WHERE "id" = ${parsed.data.teacherId} FOR UPDATE`,
+        );
+        if (locked.length !== 1) return missingTeacherError();
+        const teacher = await transaction.employee.findFirst({
           where: {
-            employeeId: parsed.data.teacherId,
-            user: { role: UserRole.teacher, emailVerified: true },
+            id: parsed.data.teacherId,
+            ...await classTeacherFilter(admin, transaction),
           },
-          select: { employeeId: true },
+          select: { id: true },
         });
         if (!teacher) return missingTeacherError();
         const branch = await transaction.branch.findUnique({
@@ -245,13 +241,7 @@ async function saveClass(
         });
         if (duplicate) return duplicateClassError();
 
-        const previous =
-          id === undefined
-            ? null
-            : await transaction.class.findUnique({
-                where: { id },
-                select: { academicTermId: true, spreadsheetUrl: true },
-              });
+        const previous = existingAssignment;
         if (
           previous &&
           previous.academicTermId !== parsed.data.academicTermId &&
@@ -260,11 +250,18 @@ async function saveClass(
           return {
             success: false,
             message:
-              "Remove the spreadsheet link before changing this class?s term. Its grade layout belongs to the current calendar.",
+              "Remove the spreadsheet link before changing the term for this class. Its grade layout belongs to the current calendar.",
             fieldErrors: {
               term: "Disconnect the existing spreadsheet before changing terms.",
             },
           };
+        // This creates a class owner, not a login account. Never overwrite an existing link.
+        await transaction.teacher.upsert({
+          where: { employeeId: teacher.id },
+          create: { employeeId: teacher.id, userId: null },
+          update: {},
+          select: { employeeId: true },
+        });
         const data = {
           ...parsed.data,
           subjectName: programSubject.subject.name,
@@ -323,7 +320,7 @@ async function saveClass(
     return saveClassError(error);
   }
 
-  if (result.success && savedId !== undefined) refreshClassPages(savedId);
+  if (result.success && savedId !== undefined) refreshClassPages(savedId, "class");
   return result;
 }
 
@@ -339,4 +336,29 @@ export async function updateClass(
   formData: FormData,
 ): Promise<ClassFormState> {
   return saveClass(formData, "edit");
+}
+
+export async function updateClassStatus(formData: FormData): Promise<ClassStatusFormState> {
+  await requireAdmin();
+  const parsed = parseClassStatusForm(formData);
+  if (!parsed.success) return parsed;
+
+  if (parsed.status === "locked" || parsed.expectedStatus === "locked") {
+    return { success: false, message: "Use the grade archive dialog to lock or reopen a class." };
+  }
+  try {
+    const updated = await prisma.class.updateMany({
+      where: { id: parsed.id, status: parsed.expectedStatus, archives: { none: {} }, teacher: visibleClassTeacherWhere },
+      data: { status: parsed.status },
+    });
+    if (updated.count !== 1) {
+      return { success: false, message: "This class changed or is no longer available. Refresh the page and try again." };
+    }
+  } catch {
+    console.error("Failed to update class status.");
+    return { success: false, message: "Unable to update the class status. Please try again." };
+  }
+
+  refreshClassPages(parsed.id, "class");
+  return { success: true, message: "Class status updated.", status: parsed.status };
 }

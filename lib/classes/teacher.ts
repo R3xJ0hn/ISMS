@@ -1,7 +1,8 @@
-import { academicSelection, getClassCalendar } from "@/lib/academics/calendar";
+import { archiveWithGrades, withOfficialGrades } from "./archived-grades";
+import { getClassCalendar } from "@/lib/academics/calendar";
 import { requireTeacher } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { revalidatePath } from "next/cache";
+import { refreshClassPages } from "./cache";
 import { redirect } from "next/navigation";
 import {
   normalizeSpreadsheetUrl,
@@ -15,24 +16,8 @@ import {
   parseClassPeriodVisibilityForm,
   type ClassPeriodVisibilityFormState,
 } from "./period-visibility";
-import { classStudentPreviewSelection } from "./student-preview";
-import { classListOrderBy } from "./grouping";
-
-const classSelection = {
-  id: true,
-  classCode: true,
-  status: true,
-  programId: true,
-  program: { select: { code: true, label: true } },
-  schoolYear: true,
-  ...academicSelection,
-  sectionName: true,
-  yearLevel: true,
-  subjectName: true,
-  spreadsheetUrl: true,
-
-  branch: { select: { title: true } },
-} as const;
+import { classListItem, classListSelection, classSummarySelection } from "./student-preview";
+import { classListOrderBy, compareClassRecords } from "./grouping";
 
 const rosterSelection = {
   students: {
@@ -71,33 +56,29 @@ function assignmentWhere(teacher: { employeeId: bigint; userId: bigint }) {
   };
 }
 
-function refreshClassSpreadsheetViews(id: bigint) {
-  for (const path of [
-    "/portal/my-classes",
-    `/portal/my-classes/${id}`,
-    "/portal/classes",
-    `/portal/classes/${id}`,
-    `/portal/classes/${id}/edit`,
-    "/portal/classroom",
-    `/portal/classroom/${id}`,
-    "/portal/grades",
-    "/portal/dashboard",
-  ])
-    revalidatePath(path);
-}
+const missingTeacher = {
+  success: false,
+  message: "Your account has no linked teacher profile. Contact your administrator.",
+} as const;
+const unavailableClass = {
+  success: false,
+  message: "This class is no longer available to your account.",
+  fieldErrors: { classId: "Choose a class assigned to your account." },
+} as const;
 
 export async function getAssignedClasses() {
   const teacher = await currentTeacher();
   if (!teacher) return [];
   const rows = await prisma.class.findMany({
     where: assignmentWhere(teacher),
-    select: { ...classSelection, ...classStudentPreviewSelection },
+    select: classListSelection,
     orderBy: classListOrderBy,
   });
-  return rows.map((row) => ({
-    ...row,
-    term: row.academicTerm.name,
-    calendar: getClassCalendar(row),
+  return rows.sort(compareClassRecords).map((row) => ({
+    ...classListItem(row),
+    href: `/portal/my-classes/${row.id}`,
+    programLabel: row.program ? `${row.program.code} — ${row.program.label}` : null,
+    spreadsheetLinked: Boolean(row.spreadsheetUrl && normalizeSpreadsheetUrl(row.spreadsheetUrl)),
   }));
 }
 
@@ -107,11 +88,13 @@ export async function getAssignedClass(classId: string) {
   if (!teacher || id === null) return null;
   const row = await prisma.class.findFirst({
     where: { id, ...assignmentWhere(teacher) },
-    select: { ...classSelection, ...rosterSelection },
+    select: {
+      ...classSummarySelection, ...rosterSelection, updatedAt: true, archives: archiveWithGrades(),
+      teacher: { select: { employee: { select: { firstName: true, middleName: true, lastName: true, suffix: true } } } },
+    },
   });
-  return row
-    ? { ...row, term: row.academicTerm.name, calendar: getClassCalendar(row) }
-    : null;
+  if (!row) return null;
+  return { ...withOfficialGrades(row), term: row.academicTerm.name, calendar: getClassCalendar(row) };
 }
 
 export async function updateClassSpreadsheet(
@@ -121,17 +104,12 @@ export async function updateClassSpreadsheet(
   const teacher = await currentTeacher();
   const parsed = parseTeacherSpreadsheetForm(formData);
   if (!parsed.success) return parsed;
-  if (!teacher)
-    return {
-      success: false,
-      message:
-        "Your account has no linked teacher profile. Contact your administrator.",
-    };
+  if (!teacher) return missingTeacher;
 
   let updated: { count: number };
   try {
     updated = await prisma.class.updateMany({
-      where: { id: parsed.id, ...assignmentWhere(teacher) },
+      where: { id: parsed.id, ...assignmentWhere(teacher), status: { not: "locked" } },
       data: { spreadsheetUrl: parsed.spreadsheetUrl },
     });
   } catch {
@@ -141,15 +119,9 @@ export async function updateClassSpreadsheet(
       message: "Unable to save the spreadsheet link. Please try again.",
     };
   }
-  if (updated.count !== 1) {
-    return {
-      success: false,
-      message: "This class is no longer available to your account.",
-      fieldErrors: { classId: "Choose a class assigned to your account." },
-    };
-  }
+  if (updated.count !== 1) return unavailableClass;
 
-  refreshClassSpreadsheetViews(parsed.id);
+  refreshClassPages(parsed.id, "spreadsheet");
   return { success: true, message: "Spreadsheet link saved successfully." };
 }
 
@@ -158,26 +130,16 @@ export async function removeClassSpreadsheet(
   formData: FormData,
 ): Promise<TeacherSpreadsheetRemovalFormState> {
   const teacher = await currentTeacher();
-  if (!teacher)
-    return {
-      success: false,
-      message:
-        "Your account has no linked teacher profile. Contact your administrator.",
-    };
+  if (!teacher) return missingTeacher;
   const parsed = parseTeacherSpreadsheetRemovalForm(formData);
   if (!parsed.success) return parsed;
 
   try {
     const assignedClass = await prisma.class.findFirst({
       where: { id: parsed.id, ...assignmentWhere(teacher) },
-      select: { classCode: true, spreadsheetUrl: true },
+      select: { classCode: true, spreadsheetUrl: true, updatedAt: true },
     });
-    if (!assignedClass)
-      return {
-        success: false,
-        message: "This class is no longer available to your account.",
-        fieldErrors: { classId: "Choose a class assigned to your account." },
-      };
+    if (!assignedClass) return unavailableClass;
     if (parsed.confirmation !== `${assignedClass.classCode}/remove-link`)
       return {
         success: false,
@@ -188,15 +150,14 @@ export async function removeClassSpreadsheet(
       };
     if (
       !assignedClass.spreadsheetUrl ||
-      normalizeSpreadsheetUrl(assignedClass.spreadsheetUrl) !==
-        parsed.expectedSpreadsheetUrl
+      assignedClass.updatedAt.toISOString() !== parsed.classVersion
     )
       return {
         success: false,
         message:
           "The spreadsheet link changed. Reload the class before removing it.",
         fieldErrors: {
-          expectedSpreadsheetUrl:
+          classVersion:
             "Reload the class to confirm its current spreadsheet link.",
         },
       };
@@ -204,7 +165,9 @@ export async function removeClassSpreadsheet(
       where: {
         id: parsed.id,
         ...assignmentWhere(teacher),
+        status: { not: "locked" },
         classCode: assignedClass.classCode,
+        updatedAt: assignedClass.updatedAt,
         spreadsheetUrl: assignedClass.spreadsheetUrl,
       },
       data: { spreadsheetUrl: null },
@@ -215,7 +178,7 @@ export async function removeClassSpreadsheet(
         message:
           "The class or spreadsheet link changed. Reload the class and try again.",
         fieldErrors: {
-          expectedSpreadsheetUrl:
+          classVersion:
             "Reload the class to confirm its current spreadsheet link.",
         },
       };
@@ -226,7 +189,7 @@ export async function removeClassSpreadsheet(
       message: "Unable to remove the spreadsheet link. Please try again.",
     };
   }
-  refreshClassSpreadsheetViews(parsed.id);
+  refreshClassPages(parsed.id, "spreadsheet");
   return { success: true, message: "Spreadsheet link removed successfully." };
 }
 
@@ -237,12 +200,7 @@ export async function updateClassPeriodVisibility(
   const teacher = await currentTeacher();
   const parsed = parseClassPeriodVisibilityForm(formData);
   if (!parsed.success) return parsed;
-  if (!teacher)
-    return {
-      success: false,
-      message:
-        "Your account has no linked teacher profile. Contact your administrator.",
-    };
+  if (!teacher) return missingTeacher;
 
   let updated: { count: number };
   try {
@@ -263,24 +221,9 @@ export async function updateClassPeriodVisibility(
       message: "Unable to save grading period visibility. Please try again.",
     };
   }
-  if (updated.count !== 1) {
-    return {
-      success: false,
-      message: "This class is no longer available to your account.",
-      fieldErrors: { classId: "Choose a class assigned to your account." },
-    };
-  }
+  if (updated.count !== 1) return unavailableClass;
 
-  for (const path of [
-    "/portal/my-classes",
-    `/portal/my-classes/${parsed.id}`,
-    "/portal/classes",
-    "/portal/classroom",
-    `/portal/classroom/${parsed.id}`,
-    "/portal/grades",
-  ]) {
-    revalidatePath(path);
-  }
+  refreshClassPages(parsed.id, "visibility");
   return {
     success: true,
     message: `${parsed.period} records are now ${parsed.visible ? "visible to" : "hidden from"} students.`,

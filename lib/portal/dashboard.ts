@@ -2,6 +2,7 @@ import { requireAdmin } from "@/lib/auth";
 import { applicationStatusOrder } from "@/lib/admission/status";
 import { ApplicationStatus, LastSchoolVerificationStatus, UserRole } from "@/lib/generated/prisma/enums";
 import { prisma } from "@/lib/prisma";
+import { visibleClassTeacherWhere } from "@/lib/teachers/records";
 import { formatStudentName } from "@/lib/utils";
 
 export type AdminDashboardData = {
@@ -30,9 +31,11 @@ export async function getAdminDashboard(): Promise<AdminDashboardData> {
   const [statusGroups, recentApplications, portalAccounts, pendingSchools, academics] = await Promise.all([
     prisma.admissionApplication.groupBy({
       by: ["applicationStatus"],
+      where: { student: { studentStatus: "Active" } },
       _count: { _all: true },
     }),
     prisma.admissionApplication.findMany({
+      where: { student: { studentStatus: "Active" } },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: 5,
       select: {
@@ -48,7 +51,7 @@ export async function getAdminDashboard(): Promise<AdminDashboardData> {
     prisma.lastSchool.count({ where: { verificationStatus: LastSchoolVerificationStatus.pending } }),
     canManageAcademics
       ? Promise.all([
-        prisma.class.count({ where: { teacher: { user: { role: { not: UserRole.superAdmin } } } } }),
+        prisma.class.count({ where: { teacher: visibleClassTeacherWhere } }),
         prisma.program.count(),
         prisma.subject.count(),
       ]).then(([classes, programs, subjects]) => ({ classes, programs, subjects }))

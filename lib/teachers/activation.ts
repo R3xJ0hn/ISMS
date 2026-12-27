@@ -16,7 +16,7 @@ function usable(invitation: Invitation | null, claims: TeacherInvitationClaims, 
     invitation.expiresAt > now && invitation.expiresAt.getTime() === claims.expiresAt.getTime();
 }
 function eligible(employee: TeacherEmployeeRecord | null, claims: TeacherInvitationClaims): employee is TeacherEmployeeRecord {
-  return employee !== null && employee.role === EmployeeRole.teacher && employee.status !== EmployeeStatus.Resigned && !employee.teacher && normalizeEmail(employee.emailAddress) === claims.email;
+  return employee !== null && employee.role === EmployeeRole.teacher && employee.status !== EmployeeStatus.Resigned && employee.teacher?.userId == null && normalizeEmail(employee.emailAddress) === claims.email;
 }
 
 export async function getTeacherActivationRecord(token: string) {
@@ -59,7 +59,12 @@ export async function activateTeacher(_previousState: TeacherFormState, formData
       }, data: { consumedAt: new Date() } });
       if (consumed.count !== 1) return invalid;
       const user = await tx.user.create({ data: { email: claims.email, role: UserRole.teacher, emailVerified: true, passwordHash, userImage: employee.userImage ?? null }, select: { id: true } });
-      await tx.teacher.create({ data: { employeeId, userId: user.id } });
+      if (employee.teacher) {
+        const attached = await tx.teacher.updateMany({ where: { employeeId, userId: null }, data: { userId: user.id } });
+        if (attached.count !== 1) throw new Error("Teacher account link changed during activation.");
+      } else {
+        await tx.teacher.create({ data: { employeeId, userId: user.id } });
+      }
       return { success: true, message: "Your teacher account is activated. Sign in with your email and chosen password." };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   } catch {

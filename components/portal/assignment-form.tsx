@@ -1,12 +1,12 @@
 "use client";
 
 import { useActionState, useId, useState, type ReactNode } from "react";
-import { Search, Save, X } from "lucide-react";
+import { Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SearchField } from "@/components/portal/search-field";
 import { usePortalFormFeedback } from "./toasts";
+import type { AssignmentState } from "@/lib/types/catalog";
 
-type AssignmentState = { success: boolean; message: string; fieldErrors?: Partial<Record<string, string>> };
 export type AssignmentItem = { id: string; label: ReactNode; description?: ReactNode; searchText: string };
 
 /** A searchable assignment list. Hidden inputs preserve selections outside the current search. */
@@ -28,7 +28,6 @@ export function PortalAssignmentForm({ action, record, itemsField, items, initia
   lockedDescription?: string;
   clearLabel?: string;
 }) {
-  const searchId = useId();
   const errorId = useId();
   const locked = new Set(lockedIds);
   const [selectedIds, setSelectedIds] = useState(() => new Set([...initialIds, ...lockedIds]));
@@ -56,10 +55,8 @@ export function PortalAssignmentForm({ action, record, itemsField, items, initia
         {[...selectedIds].map((id) => <input key={id} type="hidden" name={itemsField} value={id} />)}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="relative w-full sm:max-w-sm">
-            <label htmlFor={searchId} className="sr-only">Search available {plural}</label>
-            <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input id={searchId} role="searchbox" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={searchPlaceholder} className="pl-9 pr-10" />
-            {query && <Button type="button" variant="ghost" size="icon-sm" aria-label={`Clear ${singular} search`} className="absolute right-1 top-1/2 -translate-y-1/2" onClick={() => setQuery("")}><X aria-hidden="true" /></Button>}
+            <SearchField label={`Search available ${plural}`} placeholder={searchPlaceholder}
+              clearLabel={`Clear ${singular} search`} value={query} onChange={setQuery} />
           </div>
           <p role="status" className="text-sm text-muted-foreground">{selectedIds.size} selected</p>
         </div>

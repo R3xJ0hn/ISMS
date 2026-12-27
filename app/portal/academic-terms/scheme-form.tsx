@@ -11,7 +11,7 @@ import {
   type SchemeState,
   type SchemeValues,
 } from "@/lib/academics/validation";
-import { saveAcademicSchemeAction, assignProgramSchemeAction } from "./actions";
+import { saveAcademicSchemeAction, assignProgramSchemeAction } from "@/app/portal/academic-actions";
 
 const initialState: SchemeState = { success: false, message: "" };
 const emptyPeriod = () => ({ name: "", worksheetName: "" });

@@ -2,38 +2,37 @@
 
 import Autoplay from "embla-carousel-autoplay";
 import * as React from "react";
-import { SCHOOL } from "@/lib/public/site";
+import { SCHOOL, type SchoolBrand } from "@/lib/public/site";
 import {
   Carousel,
   CarouselContent,
   CarouselItem,
 } from "@/components/ui/carousel";
 
-const slides = [
-  {
-    title: "S.Y. 2026-2027",
-    highlight: "APPLICATIONS",
-    subtitle: "ARE NOW OPEN",
-    school: "FOR COLLEGE & SHS",
-    location: "DATAMEX COLLEGE OF SAINT ADELINE",
-  },
-  {
-    title: "YOUR PATH TO",
-    highlight: "SUCCESS",
-    subtitle: "STARTS HERE",
-    school: "DATAMEX COLLEGE OF SAINT ADELINE",
-    location: "MEYCAUAYAN",
-  },
-  {
-    title: "BUILD YOUR",
-    highlight: "FUTURE",
-    subtitle: "WITH US",
-    school: "QUALITY EDUCATION",
-    location: "FOR TOMORROW",
-  },
-];
-
-function HeroCarousel() {
+function HeroCarousel({ schoolName }: { schoolName: string }) {
+  const slides = [
+    {
+      title: "S.Y. 2026-2027",
+      highlight: "APPLICATIONS",
+      subtitle: "ARE NOW OPEN",
+      school: "FOR COLLEGE & SHS",
+      location: schoolName.toUpperCase(),
+    },
+    {
+      title: "YOUR PATH TO",
+      highlight: "SUCCESS",
+      subtitle: "STARTS HERE",
+      school: schoolName.toUpperCase(),
+      location: "MEYCAUAYAN",
+    },
+    {
+      title: "BUILD YOUR",
+      highlight: "FUTURE",
+      subtitle: "WITH US",
+      school: "QUALITY EDUCATION",
+      location: "FOR TOMORROW",
+    },
+  ];
   const [autoplay] = React.useState(() =>
     Autoplay({
       delay: 3000, // 3 seconds
@@ -52,14 +51,14 @@ function HeroCarousel() {
         {slides.map((slide, index) => (
           <CarouselItem key={index}>
             <div className="text-gray-200 max-w-2xl  px-6 rounded-md h-full flex flex-col justify-center">
-              <h1 className="text-4xl md:text-6xl font-extrabold leading-tight">
+              <p className="text-4xl md:text-6xl font-extrabold leading-tight">
                 {slide.title}{" "}
                 <span className="text-white bg-primary px-3 rounded-md font-semibold shadow-amber-500/50 shadow-md">
                   {slide.highlight}
                 </span>
                 <br />
                 {slide.subtitle}
-              </h1>
+              </p>
 
               <div className="mt-6">
                 <p className="uppercase tracking-widest text-sm opacity-80">
@@ -194,7 +193,7 @@ function HeroForm() {
   );
 }
 
-export default function Hero() {
+export default function Hero({ brand }: { brand: SchoolBrand }) {
   return (
     <section className="relative h-5/6 w-full overflow-hidden">
       {/* Background */}
@@ -208,7 +207,7 @@ export default function Hero() {
       <div className="relative z-10 mx-auto max-w-7xl px-6 py-10 lg:py-20 ">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-10 items-center">
           <div className="lg:col-span-2">
-            <HeroCarousel />
+            <HeroCarousel schoolName={brand.fullName} />
           </div>
 
           <div className="lg:col-span-1">

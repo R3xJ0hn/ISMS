@@ -1,59 +1,54 @@
-import { redirect } from "next/navigation";
-import { AlertCircle } from "lucide-react";
-import { GradesView } from "@/app/portal/grades/grades-view";
+import { BookOpen, CalendarDays, CircleAlert } from "lucide-react";
+import { getStudentClassGrades, type GradeQuery } from "@/lib/classes/student-grades";
+import { GradesView } from "./grades-view";
 import { StudentGradesTable } from "./grades-table";
-import { requireSession } from "@/lib/auth";
-import { UserRole } from "@/lib/generated/prisma/enums";
-import { getStudentClassGrades } from "@/lib/classes/student-grades";
 
-type PageProps = {
-  searchParams?: Promise<{
-    term?: string | string[];
-    schoolYear?: string | string[];
-  }>;
-};
+type PageProps = { searchParams?: Promise<GradeQuery> };
 
 export default async function StudentGradesPage({ searchParams }: PageProps) {
-  const session = await requireSession();
-  if (session.role !== UserRole.student) redirect("/portal");
-  const params = await searchParams;
-  const report = await getStudentClassGrades({ schoolYear: params?.schoolYear, term: params?.term });
-  const { student, grades } = report;
-  const termLabel = report.terms.find(term=>term.value===report.term)?.label ?? "Academic term";
-  const hasHiddenPeriods = grades.some((grade) => Object.values(grade.periodVisibility).some((visible) => !visible));
-  const unavailableCount = grades.filter((grade) => grade.availability === "unavailable" || grade.availability === "not_connected").length;
+  const { student, grades, message, ...filters } = await getStudentClassGrades(await searchParams);
+  const EmptyIcon = student ? BookOpen : CircleAlert;
+  // A curriculum can reuse the same term ID in several school years.
+  const groups = Map.groupBy(grades, row => `${row.schoolYear}-${row.calendar.termId}`);
 
   return (
-    <main className="mx-auto flex w-full min-w-0 max-w-7xl flex-col gap-6 p-4 sm:p-6 lg:p-8">
-      <GradesView term={report.term} schoolYear={report.schoolYear} schoolYears={report.schoolYears}
-        terms={report.terms} displayName={student?.name ?? "Student record"}
-        studentNumber={student?.studentNumber ?? null}>
-        {report.message && !student && <section className="rounded-2xl border border-destructive/30 bg-destructive/5 p-5 text-sm text-foreground" role="status">
-          <div className="flex gap-3">
-            <AlertCircle aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-destructive" />
-            <div><h2 className="font-semibold">Grades unavailable</h2><p className="mt-1 text-muted-foreground">{report.message}</p></div>
+    <main className="mx-auto w-full min-w-0 max-w-7xl px-4 py-5 sm:p-6 lg:p-8">
+      <GradesView
+        {...filters}
+        canDownload={grades.length > 0}
+        displayName={student?.name ?? "Student record"}
+        studentNumber={student?.studentNumber ?? null}
+      >
+        {grades.length ? (
+          <div key={JSON.stringify([filters.schoolYear, filters.term, filters.classId])} className="space-y-6">
+            {Array.from(groups, ([key, rows]) => {
+              const { schoolYear, calendar } = rows[0];
+              return (
+                <section key={key} aria-labelledby={`term-${key}`}>
+                  <div className="mb-2.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <h2 id={`term-${key}`} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold">
+                      <CalendarDays aria-hidden="true" className="size-4 text-violet-700 dark:text-violet-300" />
+                      <span className="tabular-nums">{schoolYear}</span>
+                      <span className="wrap-anywhere">{calendar.name}</span>
+                      <span className="rounded-full bg-violet-100 px-2 py-0.5 text-xs tabular-nums text-violet-800 dark:bg-violet-400/15 dark:text-violet-200">
+                        {rows.length}<span className="sr-only"> {rows.length === 1 ? "subject" : "subjects"}</span>
+                      </span>
+                    </h2>
+                    <span className="hidden h-px flex-1 bg-border/70 sm:block" />
+                    <span className="text-xs text-muted-foreground wrap-anywhere">{calendar.scheme}</span>
+                  </div>
+                  <StudentGradesTable grades={rows} />
+                </section>
+              );
+            })}
           </div>
-        </section>}
-        {student && <section className="min-w-0 overflow-hidden rounded-2xl border border-border bg-card">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-4 sm:px-6">
-            <h2 className="text-sm font-semibold text-foreground">{report.schoolYear ? `${report.schoolYear} / ${termLabel}` : termLabel}</h2>
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="text-xs text-muted-foreground">{grades.length} {grades.length === 1 ? "class" : "classes"}</span>
-              <a href={`/portal/grades?${new URLSearchParams({ ...(report.schoolYear ? { schoolYear: report.schoolYear } : {}), term: report.term })}`}
-                className="rounded-sm text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring">Refresh grades</a>
-            </div>
-          </div>
-          {hasHiddenPeriods && <p className="border-b border-border bg-muted/30 px-5 py-3 text-sm text-muted-foreground sm:px-6" role="status">
-            Your teacher has hidden some grading periods. Final averages and equivalents appear when all periods are visible.
-          </p>}
-          {unavailableCount > 0 && <p className="border-b border-border bg-amber-50 px-5 py-3 text-sm text-amber-900 sm:px-6" role="status">
-            {unavailableCount} {unavailableCount === 1 ? "class is" : "classes are"} unavailable right now. Check the message beneath each subject; available grades are still shown.
-          </p>}
-          {grades.length ? <StudentGradesTable grades={grades} /> : <div className="px-5 py-16 text-center">
-            <h2 className="text-sm font-semibold text-foreground">No classes found</h2>
-            <p className="mt-1 text-sm text-muted-foreground">{report.schoolYears.length ? "You are not enrolled in any classes for this school year and term. Choose another filter or contact the registrar." : "Your grades will appear after you are enrolled in a class."}</p>
-          </div>}
-        </section>}
+        ) : (
+          <section className="rounded-2xl border bg-card px-5 py-14 text-center" role="status">
+            <EmptyIcon className="mx-auto mb-3 size-6 text-violet-600 dark:text-violet-300" aria-hidden="true" />
+            <h2 className="font-semibold">{student ? "No classes found" : "Grades unavailable"}</h2>
+            <p className="mt-1 text-sm text-muted-foreground">{message}</p>
+          </section>
+        )}
       </GradesView>
     </main>
   );

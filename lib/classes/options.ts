@@ -1,30 +1,31 @@
-import { requireSuperAdmin } from "@/lib/auth";
+import { requireAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { formatStudentName } from "@/lib/utils";
 import { getEmployeeFullName } from "@/lib/employees/names";
+import { assignableTeacherEmployeeWhere } from "@/lib/teachers/records";
+
+/** A regular administrator must exclude the same reserved account as the Super Admin. */
+export async function classTeacherFilter(staff: { role: string; email: string }, db: Pick<typeof prisma, "user"> = prisma) {
+  const owner = staff.role === "superAdmin" ? staff :
+    await db.user.findFirst({ where: { role: "superAdmin" }, select: { email: true } });
+  return assignableTeacherEmployeeWhere(owner?.email ?? "");
+}
 
 export async function getClassFormOptions() {
-  await requireSuperAdmin();
+  const admin = await requireAdmin();
   const [teachers, students, branches, programs, subjects, schemes] =
     await Promise.all([
-      prisma.teacher.findMany({
-        where: { user: { role: "teacher", emailVerified: true } },
-        orderBy: [
-          { employee: { lastName: "asc" } },
-          { employee: { firstName: "asc" } },
-          { employeeId: "asc" },
-        ],
+      prisma.employee.findMany({
+        where: await classTeacherFilter(admin),
+        orderBy: [{ lastName: "asc" }, { firstName: "asc" }, { id: "asc" }],
         select: {
-          employeeId: true,
-          employee: {
-            select: {
-              firstName: true,
-              middleName: true,
-              lastName: true,
-              suffix: true,
-            },
-          },
-          user: { select: { email: true } },
+          id: true,
+          firstName: true,
+          middleName: true,
+          lastName: true,
+          suffix: true,
+          emailAddress: true,
+          teacher: { select: { user: { select: { emailVerified: true } } } },
         },
       }),
       prisma.student.findMany({
@@ -73,13 +74,20 @@ export async function getClassFormOptions() {
     ]);
   return {
     teachers: teachers.map((teacher) => ({
-      id: teacher.employeeId.toString(),
-      name: getEmployeeFullName(teacher.employee),
-      email: teacher.user.email,
+      id: teacher.id.toString(),
+      name: getEmployeeFullName(teacher),
+      email: teacher.emailAddress,
+      accountStatus: teacher.teacher?.user
+        ? teacher.teacher.user.emailVerified ? "Active" : "Email unverified"
+        : "Account setup pending",
     })),
     students: students.map((student) => ({
       id: student.id.toString(),
       name: formatStudentName(student),
+      lastName: student.lastName,
+      firstName: student.firstName,
+      middleName: student.middleName,
+      suffix: student.suffix,
       studentNumber: student.studentNumber,
       userImage: student.userImage ?? null,
     })),

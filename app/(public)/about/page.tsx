@@ -1,15 +1,15 @@
-import type { Metadata } from "next";
+import { PublicPageHeader } from "@/components/public/page-header";
+import { publicMetadata } from "@/lib/public/metadata";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, BookOpen, Compass, GraduationCap, MapPin } from "lucide-react";
 
-import { SCHOOL } from "@/lib/public/site";
-import { getPublicSiteSettings } from "@/lib/site-settings/service";
+import { SCHOOL, schoolBrand } from "@/lib/public/site";
+import { getPublicSiteSettings, getSchoolBrand } from "@/lib/site-settings/service";
 
-export const metadata: Metadata = {
-  title: "About Us | Datamex College of Saint Adeline",
-  description: "Learn about Datamex College of Saint Adeline and explore our programs and branches.",
-};
+export async function generateMetadata() {
+  return publicMetadata(await getSchoolBrand(), "/about");
+}
 
 export const dynamic = "force-dynamic";
 
@@ -21,26 +21,22 @@ const exploreLinks = [
 
 export default async function AboutPage() {
   const settings = await getPublicSiteSettings();
+  const brand = schoolBrand(settings);
 
   return (
     <>
-      <section className="relative overflow-hidden bg-primary text-white">
-        <div aria-hidden="true" className="pointer-events-none absolute -right-24 -top-24 size-80 rounded-full border-48 border-white/5" />
-        <div className="relative mx-auto max-w-7xl px-5 py-12 sm:px-6 sm:py-16 lg:px-8">
-          <p className="text-sm font-semibold uppercase tracking-widest text-accent">About our school</p>
-          <h1 className="mt-3 max-w-4xl text-4xl font-black tracking-tight [overflow-wrap:anywhere] sm:text-5xl lg:text-6xl">{settings.aboutTitle || "About Us"}</h1>
-          <p className="mt-5 text-base text-white/85 sm:text-lg">{SCHOOL.name}</p>
-        </div>
-      </section>
+      <PublicPageHeader label="About our school" title={settings.aboutTitle || "About Us"}>
+        <p className="mt-5 text-base text-white/85 sm:text-lg">{brand.fullName}</p>
+      </PublicPageHeader>
 
       <section aria-labelledby="school-overview-heading" className="mx-auto grid max-w-7xl items-start gap-8 px-5 py-12 sm:px-6 sm:py-16 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-12 lg:px-8">
         <div className="min-w-0">
-          <h2 id="school-overview-heading" className="text-3xl font-bold tracking-tight text-primary">Get to know Datamex</h2>
+          <h2 id="school-overview-heading" className="text-3xl font-bold tracking-tight text-primary">Get to know {brand.shortName}</h2>
           {settings.aboutIntro && <p className="mt-5 whitespace-pre-line text-base leading-8 text-gray-600 [overflow-wrap:anywhere]">{settings.aboutIntro}</p>}
           <Link href="/contact" className="mt-7 inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary px-5 py-3 text-sm font-semibold text-white transition hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary">Get in touch<ArrowRight size={16} aria-hidden="true" /></Link>
         </div>
         <div className="relative aspect-[4/3] w-full overflow-hidden rounded-2xl bg-gray-100 shadow-sm">
-          <Image src={SCHOOL.assets.campus} alt="Datamex College of Saint Adeline campus" fill sizes="(max-width: 1024px) 100vw, 45vw" className="object-cover" />
+          <Image src={SCHOOL.assets.campus} alt={`${brand.fullName} campus`} fill sizes="(max-width: 1024px) 100vw, 45vw" className="object-cover" />
         </div>
       </section>
 

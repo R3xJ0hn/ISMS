@@ -1,10 +1,8 @@
+import { compareNaturalText } from "./utils";
+
+export const defaultPageSize = 50;
 export type TableSortDirection = "asc" | "desc";
 export type TableSortValue = string | number | boolean | null | undefined;
-
-const textComparator = new Intl.Collator("en", {
-  numeric: true,
-  sensitivity: "base",
-});
 
 function normalizeSearch(value: string): string {
   return value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
@@ -37,7 +35,7 @@ function compareValues(left: TableSortValue, right: TableSortValue): number {
   if (typeof left === "boolean" && typeof right === "boolean") {
     return Number(left) - Number(right);
   }
-  return textComparator.compare(String(left), String(right));
+  return compareNaturalText(String(left), String(right));
 }
 
 export function sortTableRows<T>(

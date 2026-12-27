@@ -3,11 +3,12 @@ import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { userImageMaxBytes, userImageMimeTypes } from "@/lib/users/image";
 
+const logoPrefix = "isms/school-logos/";
 const requestTimeoutMs = 20_000;
-const configurationError = "Profile image uploads are not configured. Contact your administrator.";
-const unavailableError = "Photo uploads are unavailable. Ask an administrator to check the Cloudinary configuration.";
-const uploadError = "The profile image could not be uploaded. Please try again.";
-const cleanupError = "The unused profile image could not be removed.";
+const configurationError = "Image uploads are not configured. Contact your administrator.";
+const unavailableError = "Image uploads are unavailable. Ask an administrator to check the Cloudinary configuration.";
+const uploadError = "The image could not be uploaded. Please try again.";
+const cleanupError = "The unused image could not be removed.";
 const imageTypeError = "Choose a JPEG, PNG, or WebP image.";
 
 type CloudinaryConfiguration = { cloudName: string; apiKey: string; apiSecret: string };
@@ -58,7 +59,7 @@ async function validateImage(file: File) {
   if (!(file instanceof File) || file.size === 0 || !(userImageMimeTypes as readonly string[]).includes(file.type)) {
     throw new CloudinaryUploadError(imageTypeError);
   }
-  if (file.size > userImageMaxBytes) throw new CloudinaryUploadError("The profile image must be 5 MB or smaller.");
+  if (file.size > userImageMaxBytes) throw new CloudinaryUploadError("The image must be 5 MB or smaller.");
 
   const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
   const isJpeg = bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
@@ -98,13 +99,20 @@ async function request(configuration: CloudinaryConfiguration, operation: "uploa
 
 /** Call only after the server has authorized access to the target user. */
 export async function uploadProfileImage(file: File, userId: string): Promise<UploadedProfileImage> {
+  return uploadImage(file, getUserImagePrefix(userId));
+}
+
+export async function uploadSchoolLogo(file: File) {
+  return uploadImage(file, logoPrefix);
+}
+
+async function uploadImage(file: File, prefix: string) {
   await validateImage(file);
-  const prefix = getUserImagePrefix(userId);
   const configuration = getConfiguration();
   const publicId = prefix + randomUUID();
   const form = signedForm(configuration, { public_id: publicId, overwrite: "false", allowed_formats: "jpg,jpeg,png,webp" });
   // Ignore user-supplied filenames; the actual format is checked locally and by Cloudinary.
-  form.set("file", file, "profile-image");
+  form.set("file", file, "image");
 
   try {
     const result = await request(configuration, "upload", form);
@@ -127,7 +135,14 @@ export async function uploadProfileImage(file: File, userId: string): Promise<Up
 
 /** Roll back only an app-generated upload belonging to this user, never a supplied URL. */
 export async function deleteProfileImage(publicId: string, userId: string): Promise<void> {
-  const prefix = getUserImagePrefix(userId);
+  return deleteImage(publicId, getUserImagePrefix(userId));
+}
+
+export async function deleteSchoolLogo(publicId: string) {
+  return deleteImage(publicId, logoPrefix);
+}
+
+async function deleteImage(publicId: string, prefix: string) {
   const uuid = typeof publicId === "string" && publicId.startsWith(prefix) ? publicId.slice(prefix.length) : "";
   if (!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(uuid)) {
     throw new CloudinaryUploadError(cleanupError);

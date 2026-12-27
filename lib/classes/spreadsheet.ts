@@ -9,6 +9,8 @@ import {
 } from "./spreadsheet-errors";
 
 export type ClassSummaryStudent = {
+  archived?: boolean;
+  studentId?: string;
   studentNumber: string;
   studentName: string;
   periodGrades: Record<string, string | null>;
@@ -374,6 +376,7 @@ async function requestSpreadsheet(
   action: ScriptAction,
   studentNumber?: string,
   calendar?: ClassCalendar,
+  gradesOnly = false,
 ): Promise<{ success: true; payload: unknown } | Failure> {
   const classwork = action !== "all_students";
   const roster = action === "class_roster";
@@ -423,6 +426,7 @@ async function requestSpreadsheet(
               },
             }
           : {}),
+        ...(gradesOnly ? { gradesOnly: true } : {}),
         ...(studentNumber !== undefined ? { studentNum: studentNumber } : {}),
       }),
       cache: "no-store",
@@ -718,6 +722,7 @@ export async function getStudentClasswork(
   spreadsheetUrl: string,
   studentNumber: string,
   calendar: ClassCalendar,
+  gradesOnly = false,
 ): Promise<StudentClassworkResult> {
   const number = studentNumber.trim();
   if (!number)
@@ -729,6 +734,7 @@ export async function getStudentClasswork(
     "student",
     number,
     calendar,
+    gradesOnly,
   );
   if (!response.success) return response;
   const envelope = classworkEnvelope(response.payload, "student", calendar);
@@ -745,6 +751,7 @@ export async function getStudentClasswork(
     calendar,
   );
   if (!summary.success) return failure(classworkMalformedMessage);
+  if (gradesOnly) return { success: true, record: summary.students[0], periods: [] };
   const periods = classworkPeriods(
     envelope.data.periods,
     envelope.settings,

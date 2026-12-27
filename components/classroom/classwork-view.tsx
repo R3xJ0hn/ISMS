@@ -14,10 +14,10 @@ import {
 } from "@/lib/classes/presentation";
 
 const periodColors = [
-  "bg-violet-50 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300",
-  "bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300",
-  "bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300",
-  "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300",
+  "bg-violet-50 text-violet-700 dark:text-violet-300",
+  "bg-sky-50 text-sky-700 dark:text-sky-300",
+  "bg-amber-50 text-amber-800 dark:text-amber-300",
+  "bg-emerald-50 text-emerald-700 dark:text-emerald-300",
 ];
 
 function ClassworkPlaceholder({
@@ -171,7 +171,7 @@ export function ClassworkView({
               aria-label={`${period} classwork`}
             >
               <summary
-                className={`flex min-w-0 cursor-pointer list-none items-center gap-3 rounded-r-lg border-l-[3px] border-current px-3 py-3 outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-4 [&::-webkit-details-marker]:hidden ${periodColors[periodIndex % periodColors.length]}`}
+                className={`flex min-w-0 cursor-pointer list-none items-center gap-3 rounded-r-lg border-l-[3px] border-current px-3 py-3 outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-4 dark:bg-muted [&::-webkit-details-marker]:hidden ${periodColors[periodIndex % periodColors.length]}`}
               >
                 <h3 className="min-w-0 flex-1 text-base font-semibold tracking-tight sm:text-lg">
                   {period}
@@ -185,7 +185,7 @@ export function ClassworkView({
                 {role === "student" && note?.trim() && (
                   <details
                     aria-label={`${period} teacher note`}
-                    className="group mx-3 min-w-0 rounded-md border border-violet-200/70 bg-violet-50/50 sm:mx-5 dark:border-violet-900 dark:bg-violet-950/20"
+                    className="group mx-3 min-w-0 rounded-md border border-violet-200/70 bg-violet-50/50 sm:mx-5 dark:border-border dark:bg-card"
                   >
                     <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-md p-4 text-sm text-violet-800 outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-violet-300 [&::-webkit-details-marker]:hidden">
                       <span className="min-w-0 flex-1">
@@ -244,7 +244,7 @@ export function ClassworkView({
                           </span>
                         )}
                       </div>
-                      <div className="ml-2 min-w-0 border-l-2 border-slate-300 pl-5 sm:ml-3 sm:pl-8 dark:border-slate-600">
+                      <div className="ml-2 min-w-0 border-l-2 border-slate-300 pl-5 sm:ml-3 sm:pl-8 dark:border-input">
                         <table className="w-full table-fixed border-collapse text-left text-sm">
                           <caption className="sr-only">
                             {period} {category.name} activities
@@ -279,7 +279,7 @@ export function ClassworkView({
                                     key={`${activity.name}-${activityIndex}`}
                                     className="border-b"
                                   >
-                                    <td className="relative py-3 pr-3 align-middle before:absolute before:top-1/2 before:-left-[22px] before:w-5 before:border-t-2 before:border-slate-300 sm:before:-left-[34px] sm:before:w-8 dark:before:border-slate-600">
+                                    <td className="relative py-3 pr-3 align-middle before:absolute before:top-1/2 before:-left-[22px] before:w-5 before:border-t-2 before:border-slate-300 sm:before:-left-[34px] sm:before:w-8 dark:before:border-input">
                                       <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
                                         <span
                                           className={`flex size-8 shrink-0 items-center justify-center rounded-xl sm:size-9 ${activity.isAdditionalPoints ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300" : "bg-muted/70 text-muted-foreground"}`}

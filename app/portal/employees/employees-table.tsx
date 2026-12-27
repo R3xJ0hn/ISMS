@@ -6,6 +6,7 @@ import { Pencil } from "lucide-react";
 import { InteractivePortalTable, type InteractiveTableColumn } from "@/components/portal/interactive-table";
 import { EmployeeStatus, type EmployeeRole } from "@/lib/generated/prisma/enums";
 import { employeeRoleOptions, formatEmployeeRoleLabel } from "@/lib/employees/roles";
+import { formatDate } from "@/lib/utils";
 
 export type EmployeeTableRow = {
   id: string;
@@ -18,7 +19,6 @@ export type EmployeeTableRow = {
   dateStarted: string;
 };
 
-const dateFormatter = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 const columns: InteractiveTableColumn<EmployeeTableRow>[] = [
   { header: "Employee ID", sortValue: (employee) => employee.employeeId, cell: (employee) => employee.employeeId },
   { header: "Name", sortValue: (employee) => employee.fullName, cell: (employee) => <p className="font-semibold">{employee.fullName}</p> },
@@ -26,7 +26,7 @@ const columns: InteractiveTableColumn<EmployeeTableRow>[] = [
   { header: "Contact number", sortValue: (employee) => employee.contactNumber, cell: (employee) => employee.contactNumber },
   { header: "Role", sortValue: (employee) => formatEmployeeRoleLabel(employee.role), cell: (employee) => formatEmployeeRoleLabel(employee.role) },
   { header: "Status", sortValue: (employee) => employee.status, cell: (employee) => employee.status },
-  { header: "Date started", sortValue: (employee) => employee.dateStarted, cell: (employee) => dateFormatter.format(new Date(`${employee.dateStarted}T00:00:00Z`)) },
+  { header: "Date started", sortValue: (employee) => employee.dateStarted, cell: (employee) => formatDate(employee.dateStarted) },
   { header: "Actions", cell: (employee) => (
     <Link href={`/portal/employees/${employee.id}/edit`} className="inline-flex items-center gap-2 font-medium text-primary hover:underline" aria-label={`Edit ${employee.fullName}, ${employee.employeeId}`}>
       <Pencil className="size-4" aria-hidden="true" />Edit

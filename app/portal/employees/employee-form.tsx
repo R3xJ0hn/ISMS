@@ -11,7 +11,7 @@ import { CivilStatus, EmployeeStatus, Gender } from "@/lib/generated/prisma/enum
 import { employeeRoleOptions } from "@/lib/employees/roles";
 import { employeeTextLimits, emptyEmployeeFormValues, type EmployeeFormState, type EmployeeFormValues } from "@/lib/employees/validation";
 import { cn } from "@/lib/utils";
-import { createEmployeeAction, updateEmployeeAction } from "./actions";
+import { createEmployeeAction, updateEmployeeAction } from "@/app/portal/account-actions";
 
 type EmployeeFormProps = { mode: "create" } | {
   mode: "edit";

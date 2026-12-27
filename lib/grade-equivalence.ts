@@ -46,10 +46,19 @@ function isIncomplete(value: string | null | undefined): boolean {
   return typeof value === "string" && /^(?:inc\.?|incomplete)$/i.test(value.trim());
 }
 
+/** Format a recorded equivalent without calculating a new value from the average. */
+export function normalizeEquivalent(raw: string | null) {
+  const value = raw?.trim() ?? "";
+  if (isIncomplete(value)) return "INC";
+  if (!/^\d+(?:\.\d+)?$/.test(value)) return null;
+  return GRADE_SCALE.find(entry => Number(entry.equivalent) === Number(value))?.equivalent ?? null;
+}
+
 /** Resolve only the explicit average and whole-value incomplete markers supplied by the sheet. */
 export function getGradeEquivalent(
   value: string | null,
   remarks?: string | null,
+  archived = false,
 ): GradeEquivalent {
   const average = parseAverage(value);
   const roundedAverage = average === null ? null : Math.round(average);
@@ -58,11 +67,12 @@ export function getGradeEquivalent(
     return { equivalent: "INC", description: null, status: "incomplete", average, roundedAverage };
   }
 
-  const match = roundedAverage === null
+  const official = archived ? GRADE_SCALE.find(entry => entry.equivalent === remarks) : undefined;
+  const match = official ?? (roundedAverage === null
     ? undefined
     : GRADE_SCALE.find(({ minimum, maximum }) => (
       minimum !== null && maximum !== null && roundedAverage >= minimum && roundedAverage <= maximum
-    ));
+    )));
 
   return {
     equivalent: match?.equivalent ?? null,

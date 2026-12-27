@@ -6,7 +6,7 @@ import { Mail, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { EmailVerificationState } from "@/lib/auth/email-verification";
 import { cn } from "@/lib/utils";
-import { confirmEmailVerificationAction, sendVerificationEmailAction } from "./actions";
+import { confirmEmailVerificationAction, sendVerificationEmailAction } from "@/app/(public)/auth-actions";
 
 const initialState: EmailVerificationState = { success: false, message: "" };
 

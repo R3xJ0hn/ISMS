@@ -6,7 +6,9 @@ import { getStudentUpdateRecord } from "@/lib/admission/student-update";
 import UpdateStudentForm from "./update-student-form";
 
 export const metadata: Metadata = {
-  title: "Update Student Information | ISMS Application",
+  title: "Update Student Information",
+  robots: { index: false, follow: false },
+  referrer: "no-referrer",
   description: "Secure link for updating an existing student record.",
 };
 

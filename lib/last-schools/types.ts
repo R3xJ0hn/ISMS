@@ -1,3 +1,4 @@
+import type { Address } from "@/lib/types/catalog";
 import type { ApplicationStatus, LastSchoolVerificationStatus, SchoolType } from "@/lib/generated/prisma/enums";
 
 export type LastSchoolField = "schoolIdentifier" | "schoolName" | "shortName" | "schoolType" | "street" | "barangay" | "city" | "province" | "postalCode";
@@ -38,4 +39,19 @@ export type LastSchoolStudentsPage = {
   pageSize: number;
   total: number;
   totalPages: number;
+};
+
+export type AdmissionLastSchool = {
+  id: string;
+  schoolName: string;
+  schoolId: string | null;
+  shortName: string | null;
+  schoolType: "Public" | "Private" | "Other";
+  address: Address | null;
+  formattedAddress: string;
+};
+
+export type AdmissionLastSchoolsResult = {
+  schools: AdmissionLastSchool[];
+  error?: string;
 };

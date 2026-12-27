@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { after } from "next/server";
+import { hasPortalAccess } from "@/lib/auth";
 import { Prisma } from "@/lib/generated/prisma/client";
 import { VerificationTokenPurpose } from "@/lib/generated/prisma/enums";
 import { prisma } from "@/lib/prisma";
@@ -23,7 +24,7 @@ const invalid: PasswordResetFormState = {
   fieldErrors: { token: "Use a current password reset link." },
 };
 const tokenSelect = { purpose: true, userId: true, expiresAt: true, consumedAt: true } as const;
-const accountSelect = { id: true, email: true, passwordHash: true, sessionVersion: true } as const;
+const accountSelect = { id: true, email: true, role: true, passwordHash: true, sessionVersion: true } as const;
 type TokenRecord = Prisma.VerificationTokenGetPayload<{ select: typeof tokenSelect }>;
 type Account = Prisma.UserGetPayload<{ select: typeof accountSelect }>;
 
@@ -51,6 +52,7 @@ async function processPasswordResetRequest(email: string) {
       if (locked.length !== 1) return null;
       const user = await tx.user.findUnique({ where: { id: userId }, select: accountSelect });
       if (!user || normalizeEmail(user.email) !== email || !validPasswordResetEmail(email) || user.sessionVersion >= 2147483647) return null;
+      if (!await hasPortalAccess(user, tx)) return null;
       const now = new Date();
       const recent = await tx.verificationToken.findFirst({ where: {
         purpose: VerificationTokenPurpose.passwordReset, userId, createdAt: { gt: new Date(now.getTime() - 60_000) },
@@ -106,7 +108,7 @@ export async function getPasswordResetRecord(token: string): Promise<{ email: st
     const record = await prisma.verificationToken.findUnique({ where: { jti: claims.jti }, select: tokenSelect });
     if (!usable(record, claims, new Date())) return null;
     const user = await prisma.user.findUnique({ where: { id: BigInt(claims.userId) }, select: accountSelect });
-    return matchesAccount(user, claims) ? { email: claims.email } : null;
+    return matchesAccount(user, claims) && await hasPortalAccess(user) ? { email: claims.email } : null;
   } catch { return null; }
 }
 
@@ -140,7 +142,7 @@ export async function resetPassword(_previousState: PasswordResetFormState, form
       const locked = await tx.$queryRaw<Array<{ id: bigint }>>(Prisma.sql`SELECT "id" FROM "users" WHERE "id" = ${userId} FOR UPDATE`);
       if (locked.length !== 1) return invalid;
       const user = await tx.user.findUnique({ where: { id: userId }, select: accountSelect });
-      if (!matchesAccount(user, claims)) return invalid;
+      if (!matchesAccount(user, claims) || !await hasPortalAccess(user, tx)) return invalid;
       const passwordHash = await hashPassword(parsed.password);
       const consumed = await tx.verificationToken.updateMany({ where: {
         jti: claims.jti, purpose: VerificationTokenPurpose.passwordReset, userId, consumedAt: null,

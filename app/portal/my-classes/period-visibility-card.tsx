@@ -144,7 +144,7 @@ export function PeriodVisibilityCard({
                   id={statusId}
                   className={cn(
                     "mt-1 flex items-center gap-1.5 text-xs",
-                    visible ? "text-emerald-700" : "text-muted-foreground",
+                    visible ? "text-emerald-700 dark:text-emerald-300" : "text-muted-foreground",
                   )}
                 >
                   {saving ? (
@@ -184,7 +184,7 @@ export function PeriodVisibilityCard({
                   <span
                     className={cn(
                       "size-5 rounded-full bg-white shadow-sm transition-transform motion-reduce:transition-none",
-                      visible ? "translate-x-5" : "translate-x-0",
+                      visible ? "translate-x-5 dark:bg-primary-foreground" : "translate-x-0",
                     )}
                   />
                 </span>

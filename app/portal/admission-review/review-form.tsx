@@ -8,14 +8,13 @@ import { LastSchoolStep, type LastSchoolFieldName, type LastSchoolFormValues } f
 import { studentUpdateSections } from "@/app/(public)/admission/components/form-schema";
 import { Button } from "@/components/ui/button";
 import { usePortalFormFeedback } from "@/components/portal/toasts";
-import { normalizeStudentField, studentSubmissionFields, studentUpdateFields, type StudentUpdateField } from "@/lib/admission/student-fields";
+import { profileFieldBySubmissionField, toStudentSubmission, normalizeStudentField, studentSubmissionFields, studentUpdateFields, type StudentUpdateField } from "@/lib/admission/student-fields";
 import type { StudentAdmissionReviewRecord, StudentAdmissionReviewState } from "@/lib/admission/student-review";
 import { saveStudentAdmissionReviewAction } from "./actions";
 
 const initialState: StudentAdmissionReviewState = { success: false, message: "" };
 const readonlyFields = new Set<string>(["email", "lastSchoolId", "lastSchoolHouseNumber", "lastSchoolSubdivision"]);
 const profileFields: ReadonlySet<string> = new Set(studentUpdateFields);
-const submissionFields = new Map<string, StudentUpdateField>(studentUpdateFields.map((field) => [studentSubmissionFields[field], field]));
 const schoolFields = studentUpdateFields.filter((field) => field.startsWith("lastSchool") && !readonlyFields.has(field));
 const sections = studentUpdateSections.map((section) => ({
   ...section,
@@ -30,10 +29,10 @@ export default function StudentAdmissionReviewForm({ student }: { student: Stude
   ) as Record<StudentUpdateField, string>);
   const [selectedSchoolId, setSelectedSchoolId] = useState(student.lastSchoolRecordId ?? "");
   const formRef = usePortalFormFeedback(state, { returnTo: "/portal/classroom", refresh: true });
-  const schoolForm = {
-    ...Object.fromEntries(studentUpdateFields.map((field) => [studentSubmissionFields[field], profile[field]])),
+  const schoolForm: LastSchoolFormValues = {
+    ...toStudentSubmission(profile),
     last_school_record_id: selectedSchoolId,
-  } as LastSchoolFormValues;
+  };
 
   function changeField(field: StudentUpdateField, value: string) {
     setProfile((current) => ({ ...current, [field]: value }));
@@ -41,7 +40,7 @@ export default function StudentAdmissionReviewForm({ student }: { student: Stude
 
   function normalizeField(event: FocusEvent<HTMLElement>) {
     const control = event.target as HTMLInputElement | HTMLSelectElement;
-    const field = profileFields.has(control.name) ? control.name as StudentUpdateField : submissionFields.get(control.name);
+    const field = profileFields.has(control.name) ? control.name as StudentUpdateField : profileFieldBySubmissionField.get(control.name);
     if (!field || readonlyFields.has(field)) return;
     changeField(field, normalizeStudentField(field, control.value));
   }
@@ -51,7 +50,7 @@ export default function StudentAdmissionReviewForm({ student }: { student: Stude
       setSelectedSchoolId(value);
       return;
     }
-    const profileField = submissionFields.get(field);
+    const profileField = profileFieldBySubmissionField.get(field);
     if (profileField) changeField(profileField, value);
   }
 
@@ -79,10 +78,10 @@ export default function StudentAdmissionReviewForm({ student }: { student: Stude
         </div>
       ) : null}
 
-      <fieldset disabled={locked} className="min-w-0 space-y-6">
+      <fieldset disabled={locked} className="admission-review-fields min-w-0 space-y-6">
         <legend className="sr-only">Your student information</legend>
         {sections.map((section) => (
-          <section key={section.title} aria-labelledby={`review-${section.title.replaceAll(" ", "-").toLowerCase()}`} className="min-w-0 rounded-xl border bg-white p-5 shadow-sm sm:p-6">
+          <section key={section.title} aria-labelledby={`review-${section.title.replaceAll(" ", "-").toLowerCase()}`} className="min-w-0 rounded-xl border bg-card p-5 shadow-sm sm:p-6">
             <h2 id={`review-${section.title.replaceAll(" ", "-").toLowerCase()}`} className={section.title === "Last school attended" ? "sr-only" : "mb-5 font-semibold"}>{section.title}</h2>
             {section.title === "Contact details" ? (
               <div className="mb-5">
@@ -93,7 +92,7 @@ export default function StudentAdmissionReviewForm({ student }: { student: Stude
           </section>
         ))}
 
-        <div className="flex flex-col gap-4 rounded-xl border bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-6">
+        <div className="flex flex-col gap-4 rounded-xl border bg-card p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-6">
           <p className="text-sm leading-6 text-muted-foreground">Saving updates keeps your admission under review.</p>
           <div className="flex shrink-0 flex-col gap-3 sm:flex-row">
             <Link href="/portal/classroom" aria-disabled={locked || undefined} tabIndex={locked ? -1 : undefined}

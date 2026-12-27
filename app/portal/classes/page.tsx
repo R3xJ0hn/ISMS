@@ -1,59 +1,49 @@
-import { academicSelection } from "@/lib/academics/calendar";
 import Link from "next/link";
-import { Plus, UserPlus } from "lucide-react";
-import { PortalCount, PortalPageHeader } from "@/components/portal/page-header";
+import { Plus } from "lucide-react";
+import { PortalPageHeader } from "@/components/portal/page-header";
 import { Button } from "@/components/ui/button";
-import { requireSuperAdmin } from "@/lib/auth";
+import { requireGradeStaff } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getEmployeeFullName } from "@/lib/employees/names";
-import { classStudentPreviewSelection, serializeClassStudentPreviews } from "@/lib/classes/student-preview";
+import { classListItem, classListSelection } from "@/lib/classes/student-preview";
+import { classListOrderBy, compareClassRecords } from "@/lib/classes/grouping";
+import { AddTeacherPrompt } from "./teacher-prompt";
 import { ClassesTable } from "./classes-table";
+import { classTeacherFilter } from "@/lib/classes/options";
+import { visibleClassTeacherWhere } from "@/lib/teachers/records";
 
 export default async function ClassesManagementPage() {
-  await requireSuperAdmin();
+  const admin = await requireGradeStaff();
   const [classes, teacherCount] = await Promise.all([
     prisma.class.findMany({
-      where: { teacher: { user: { role: { not: "superAdmin" } } } },
-      orderBy: [{ schoolYear: "desc" }, { academicTerm: { position: "asc" } }, { program: { label: "asc" } }, { programId: "asc" }, { yearLevel: "asc" }, { sectionName: "asc" }, { subjectName: "asc" }],
+      where: { teacher: visibleClassTeacherWhere },
+      orderBy: classListOrderBy,
       select: {
-        id: true, classCode: true, status: true, branchId: true, programId: true, schoolYear: true, ...academicSelection, sectionName: true, yearLevel: true,
-        subjectName: true, spreadsheetUrl: true,
-        teacher: { select: { employee: { select: { firstName: true, middleName: true, lastName: true, suffix: true } }, user: { select: { email: true } } } },
-        branch: { select: { title: true } },
-        program: { select: { code: true, label: true } },
-        ...classStudentPreviewSelection,
+        ...classListSelection,
+        branchId: true,
+        teacher: { select: { employee: { select: { firstName: true, middleName: true, lastName: true, suffix: true, emailAddress: true } }, user: { select: { email: true } } } },
       },
     }),
-    prisma.teacher.count({ where: { user: { role: "teacher", emailVerified: true } } }),
+    admin.role === "registrar" ? null : classTeacherFilter(admin).then(where => prisma.employee.count({ where })),
   ]);
 
   return (
-    <main className="flex flex-1 flex-col gap-6 p-4 md:p-6">
-      <PortalPageHeader label="Management" title="Manage Classes" description="Classes are grouped by school year, term, program, and year level. Assign teachers and track each class's status.">
-        <div className="flex flex-wrap items-center gap-3">
-          <PortalCount count={classes.length} label="classes" />
-          <Button asChild><Link href="/portal/classes/new"><Plus aria-hidden="true" />Add class</Link></Button>
-        </div>
+    <main className="flex min-w-0 flex-1 flex-col gap-4 p-3 sm:p-4 md:px-6">
+      <PortalPageHeader label="Management" title="Manage Classes" inlineActions
+        description={`${classes.length} ${classes.length === 1 ? "class" : "classes"} across all terms`}>
+        {admin.role !== "registrar" && <Button asChild className="bg-violet-700 text-white hover:bg-violet-800">
+          <Link href="/portal/classes/new" title="Add class"><Plus aria-hidden="true" /><span className="sr-only min-[380px]:not-sr-only">Add class</span></Link>
+        </Button>}
       </PortalPageHeader>
-      {teacherCount === 0 && (
-        <section className="rounded-lg border border-border bg-card p-5 shadow-sm" aria-label="Add a teacher first">
-          <h2 className="text-base font-semibold">Set up a teacher account to assign classes</h2>
-          <p className="mt-2 text-sm text-muted-foreground">Send a Teacher employee an account setup email and assign classes after they verify their email and set a password.</p>
-          <Button asChild variant="outline" className="mt-4"><Link href="/portal/teachers"><UserPlus aria-hidden="true" />Manage teachers</Link></Button>
-        </section>
-      )}
-      <section className="overflow-hidden rounded-lg border border-border bg-card shadow-sm" aria-label="Class assignments">
-        <ClassesTable classes={classes.map((classRecord) => ({
-          id: classRecord.id.toString(), classCode: classRecord.classCode, status: classRecord.status, schoolYear: classRecord.schoolYear, term: classRecord.academicTerm.name, termId:String(classRecord.academicTermId), termPosition:classRecord.academicTerm.position,
-          sectionName: classRecord.sectionName, yearLevel: classRecord.yearLevel,
-          subjectName: classRecord.subjectName, teacherEmail: classRecord.teacher.user.email,
-          teacherName: getEmployeeFullName(classRecord.teacher.employee), studentCount: classRecord._count.students,
-          studentPreviews: serializeClassStudentPreviews(classRecord.students),
+      {admin.role !== "registrar" && teacherCount === 0 && <AddTeacherPrompt />}
+      <section className="min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-card shadow-sm" aria-label="Class assignments">
+        <ClassesTable classes={classes.sort(compareClassRecords).map((classRecord) => ({
+          ...classListItem(classRecord),
+          canManage: admin.role !== "registrar",
+          teacherEmail: classRecord.teacher.user?.email ?? classRecord.teacher.employee.emailAddress,
+          teacherName: getEmployeeFullName(classRecord.teacher.employee),
           branchId: classRecord.branchId?.toString() ?? null,
-          programId: classRecord.programId?.toString() ?? null,
-          branchTitle: classRecord.branch?.title ?? null,
           programLabel: classRecord.program ? classRecord.program.code + " — " + classRecord.program.label : null,
-          spreadsheetLinked: Boolean(classRecord.spreadsheetUrl),
         }))} />
       </section>
     </main>

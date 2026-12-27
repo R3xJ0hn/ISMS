@@ -8,7 +8,7 @@ import { usePortalFormFeedback } from "@/components/portal/toasts";
 import { Button } from "@/components/ui/button";
 import type { ManagedUser, UserImageFormState } from "@/lib/users/admin";
 import { formatRoleLabel } from "@/lib/utils";
-import { updateUserImageAction } from "./actions";
+import { updateUserImageAction } from "@/app/portal/account-actions";
 
 const initialState: UserImageFormState = { success: false, message: "" };
 

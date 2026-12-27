@@ -52,6 +52,29 @@
   --radius-xl: calc(var(--radius) + 4px);
 }
 
+/* The review form reuses fields from the public admission page. */
+.classroom.dark .admission-review-fields {
+  --color-white: var(--card);
+  --color-gray-50: var(--muted);
+  --color-gray-100: var(--muted);
+  --color-gray-200: var(--border);
+  --color-gray-300: var(--input);
+  --color-gray-500: var(--muted-foreground);
+  --color-gray-600: var(--muted-foreground);
+  --color-gray-700: var(--foreground);
+  --color-gray-800: var(--foreground);
+  --color-gray-900: var(--foreground);
+  --color-gray-950: var(--foreground);
+  --color-blue-50: var(--accent);
+  --color-emerald-50: #0b332c;
+  --color-emerald-200: #166554;
+  --color-emerald-900: #92efd2;
+  --color-amber-50: #392a1a;
+  --color-amber-200: #78532c;
+  --color-amber-900: #ffdfaf;
+  --secondary: var(--destructive);
+}
+
 /* ===============================
    LIGHT MODE
 ================================ */
@@ -161,6 +184,50 @@
   --sidebar-accent-foreground: var(--accent-foreground);
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
+}
+
+/* Teacher and student workspaces, including menus rendered outside the page. */
+.classroom {
+  color-scheme: light;
+  --background: #f8fafc;
+  --foreground: #202124;
+  --card: #fff;
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --primary: #1967d2;
+  --primary-foreground: #fff;
+  --accent: #e8f0fe;
+  --accent-foreground: #174ea6;
+  --muted: #f1f3f4;
+  --muted-foreground: #5f6368;
+  --secondary: #f5f5f5;
+  --secondary-foreground: #171717;
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: #dadce0;
+  --input: var(--border);
+  --ring: var(--primary);
+}
+
+/* VS Code Dark 2026 surfaces, with brighter secondary text for small labels. */
+.classroom.dark {
+  color-scheme: dark;
+  --background: #121314;
+  --foreground: #bfbfbf;
+  --card: #191a1b;
+  --popover: #202122;
+  --primary: #69b6d7;
+  --primary-foreground: var(--background);
+  --accent: #313233;
+  --accent-foreground: #ededed;
+  --muted: #242526;
+  --muted-foreground: #a3a3a3;
+  --secondary: var(--muted);
+  --secondary-foreground: var(--foreground);
+  --destructive: #f48771;
+  --border: #2a2b2c;
+  --input: #333536;
+  --ring: #3994bc;
 }
 
 /* ===============================

@@ -13,11 +13,16 @@ export function extractPasswordResetClientIp(headerStore: { get(name: string): s
   return realIp && isIP(realIp) !== 0 ? realIp.toLowerCase() : "unknown";
 }
 
-export async function recordPasswordResetAttempt(email: string) {
+export async function recordPublicAuthAttempt({ scope, identifier, ipLimit = 20, identifierLimit = 5 }: {
+  scope: "passwordReset" | "admissionLookup" | "admissionRecovery";
+  identifier: string;
+  ipLimit?: number;
+  identifierLimit?: number;
+}) {
   const ip = extractPasswordResetClientIp(await headers());
   const targets = [
-    { scope: "passwordResetIp", value: ip, limit: 20 },
-    { scope: "passwordResetEmail", value: email, limit: 5 },
+    { scope: `${scope}Ip`, value: ip, limit: ipLimit },
+    { scope: `${scope}Email`, value: identifier, limit: identifierLimit },
   ];
   const expiresAt = new Date(Date.now() + PASSWORD_RESET_RATE_WINDOW_MS);
   return prisma.$transaction(async (tx) => {
@@ -32,9 +37,13 @@ export async function recordPasswordResetAttempt(email: string) {
           "expires_at" = CASE WHEN "login_rate_limit_buckets"."expires_at" <= NOW() THEN ${expiresAt}
           ELSE "login_rate_limit_buckets"."expires_at" END, "updated_at" = NOW()
         RETURNING "attempts"`);
-      // Reject the IP first, before storing arbitrary email identifiers from a flood.
+      // Reject the IP first, before storing arbitrary identifiers from a flood.
       if (!Number.isSafeInteger(rows[0]?.attempts) || rows[0].attempts > target.limit) return false;
     }
     return true;
   });
+}
+
+export async function recordPasswordResetAttempt(email: string) {
+  return recordPublicAuthAttempt({ scope: "passwordReset", identifier: email });
 }

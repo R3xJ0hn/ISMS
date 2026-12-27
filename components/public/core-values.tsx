@@ -67,7 +67,7 @@ const THEME = {
   maroon: "#7A0F1B",
 };
 
-export default function CoreValuesSection() {
+export default function CoreValuesSection({ schoolName }: { schoolName: string }) {
   return (
     <section className="relative w-full py-16 md:py-24">
       {/* clean white with a subtle navy tint */}
@@ -86,7 +86,7 @@ export default function CoreValuesSection() {
                 className="text-sm font-semibold uppercase tracking-wider"
                 style={{ color: THEME.maroon }}
               >
-                Datamex College of Saint Adeline
+                {schoolName}
               </p>
 
               <h2

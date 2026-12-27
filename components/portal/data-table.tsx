@@ -8,6 +8,7 @@ export type PortalTableColumn<T> = {
   sortDirection?: "ascending" | "descending" | "none";
   cell: (row: T, index: number) => ReactNode;
   className?: string;
+  headerClassName?: string;
 };
 
 export type PortalTableRowGroup = { key: string; label: ReactNode; count: number };
@@ -61,8 +62,8 @@ export function PortalTable<T>({
       <table className={cn("w-full text-left text-sm", className)}>
         <thead className={cn("border-b border-border bg-muted/50 text-xs uppercase text-muted-foreground", stickyHeader && "sticky top-0 z-10 bg-muted")}>
           <tr>
-            {columns.map(({ header, headerContent, sortDirection }) => (
-              <th key={header} scope="col" aria-sort={sortDirection} className="px-4 py-3 font-semibold">{headerContent ?? header}</th>
+            {columns.map(({ header, headerContent, sortDirection, headerClassName }) => (
+              <th key={header} scope="col" aria-sort={sortDirection} className={cn("px-4 py-3 font-semibold", headerClassName)}>{headerContent ?? header}</th>
             ))}
           </tr>
         </thead>

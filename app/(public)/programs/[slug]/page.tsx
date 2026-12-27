@@ -4,6 +4,8 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowRight, Check, ChevronRight } from "lucide-react";
 
 import { getProgramBySlug } from "@/lib/public/programs";
+import { publicMetadata } from "@/lib/public/metadata";
+import { getSchoolBrand } from "@/lib/site-settings/service";
 
 export const dynamic = "force-dynamic";
 
@@ -28,17 +30,17 @@ export async function generateMetadata({ params }: ProgramPageProps): Promise<Me
 
   if (!result) {
     return {
-      title: "Program not found | Datamex College of Saint Adeline",
+      title: "Program not found",
       robots: { index: false },
     };
   }
 
   const { program } = result;
 
-  return {
-    title: `${program.code} - ${program.title} | Datamex College of Saint Adeline`,
+  return publicMetadata(await getSchoolBrand(), `/programs/${encodeURIComponent(program.slug)}`, {
+    title: `${program.code} - ${program.title}`,
     description: program.overview,
-  };
+  });
 }
 
 export default async function ProgramDetailPage({ params }: ProgramPageProps) {

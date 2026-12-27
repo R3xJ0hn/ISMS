@@ -13,7 +13,7 @@ const initialState: LoginFormState = {
   email: "",
 };
 
-export default function LoginForm() {
+export default function LoginForm({ helpHref }: { helpHref: string }) {
   const [state, formAction, pending] = React.useActionState(loginAction, initialState);
 
   return (
@@ -78,7 +78,7 @@ export default function LoginForm() {
       >
         {pending ? "Signing in..." : "Sign in"}
       </button>
-      <p className="text-center text-sm"><a className="font-semibold text-secondary" href="mailto:datamex_registrar@stadeline.edu.ph">Need help?</a></p>
+      <p className="text-center text-sm"><a className="font-semibold text-secondary" href={helpHref}>Need help?</a></p>
     </form>
   );
 }

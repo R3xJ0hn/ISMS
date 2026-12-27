@@ -3,8 +3,10 @@ import { prisma } from "@/lib/prisma";
 import { formatStudentName, getEmailDisplayName, normalizeEmail, parseId } from "@/lib/utils";
 import { getEmployeeFullName } from "@/lib/employees/names";
 import { ClassroomShell } from "./classroom-shell";
+import type { SchoolBrand } from "@/lib/public/site";
 
-export async function ClassroomPortal({ session, children }: {
+export async function ClassroomPortal({ session, brand, children }: {
+  brand: SchoolBrand;
   session: { id: string; email: string; role: "teacher" | "student" };
   children: ReactNode;
 }) {
@@ -21,5 +23,5 @@ export async function ClassroomPortal({ session, children }: {
   const displayName = profileName && profileName !== "Name not set" ? profileName : getEmailDisplayName(email, session.role === "teacher" ? "Teacher" : "Student");
   const profileImage = (teacher?.employee.userImage ?? (students.length === 1 ? students[0].userImage : null))?.trim();
   const avatarUrl = profileImage || user?.userImage?.trim() || null;
-  return <ClassroomShell role={session.role} displayName={displayName} email={session.email} avatarUrl={avatarUrl}>{children}</ClassroomShell>;
+  return <ClassroomShell brand={brand} role={session.role} displayName={displayName} email={session.email} avatarUrl={avatarUrl}>{children}</ClassroomShell>;
 }

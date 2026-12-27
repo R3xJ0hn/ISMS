@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { Geist, Geist_Mono, Figtree } from "next/font/google";
 import { SiteAnalytics } from "@/components/site-analytics";
+import { getSchoolBrand } from "@/lib/site-settings/service";
 import { PostHogProvider } from "./providers";
 import "./globals.css";
 
@@ -16,10 +18,16 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-export const metadata: Metadata = {
-  title: "ISMS Application",
-  description: "Student Information Management System",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  await connection();
+  const { schoolName, logoUrl } = await getSchoolBrand();
+  return {
+    title: { default: schoolName, template: `%s | ${schoolName}` },
+    applicationName: schoolName,
+    description: `Student and staff portal for ${schoolName}.`,
+    ...(logoUrl && { icons: { icon: logoUrl, apple: logoUrl } }),
+  };
+}
 
 export default function RootLayout({
   children,
@@ -27,7 +35,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={figtree.variable}>
+    <html lang="en-PH" className={figtree.variable}>
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased w-screen bg-gray-50 overflow-x-hidden`}
       >

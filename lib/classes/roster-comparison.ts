@@ -8,10 +8,11 @@ export type ClassRosterCrossMatchResult =
   | { success: true; comparison: ClassRosterComparison; profiles?: RosterStudentImage[] }
   | { success: false; message: string };
 
-/** Server callers must authorize access to this class before supplying its sheet and enrolled records. */
+/** Called by getManagedClassView after its grade staff check. */
 export async function getClassRosterComparison(
   spreadsheetUrl: string | null,
   enrolled: readonly RosterDatabaseRecord[],
+  { includeProfiles = true } = {},
 ): Promise<ClassRosterCrossMatchResult> {
   if (!spreadsheetUrl?.trim()) {
     return { success: false, message: "Connect a Google Sheet from the class Overview before comparing student lists." };
@@ -21,6 +22,7 @@ export async function getClassRosterComparison(
     if (!roster.success) return roster;
     const databaseStudents = await getRosterDatabaseStudents(roster.students, enrolled);
     const comparison = compareClassRoster(roster.students, databaseStudents, enrolled.map((student) => student.id.toString()));
+    if (!includeProfiles) return { success: true, comparison };
     const profileIds = [...new Set([
       ...comparison.rows.flatMap((row) => row.databaseId ? [row.databaseId] : []),
       ...comparison.missingStudents.map((student) => student.id),
@@ -34,7 +36,11 @@ export async function getClassRosterComparison(
         console.error("Failed to load class roster profile images.");
       }
     }
-    return { success: true, comparison, profiles };
+    const images = new Map(profiles.map((profile) => [profile.id, profile.imageUrl]));
+    return { success: true, comparison, profiles: profileIds.map((id) => ({
+      id, imageUrl: images.get(id) ?? null,
+      recordHref: `/portal/students/record/${id}`,
+    })) };
   } catch {
     console.error("Failed to compare the class roster.");
     return { success: false, message: "Unable to compare the saved student records right now. Please refresh to try again." };

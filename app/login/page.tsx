@@ -1,4 +1,7 @@
-import { SCHOOL } from "@/lib/public/site";
+import { getPublicSiteSettings } from "@/lib/site-settings/service";
+import { SchoolLogo } from "@/components/school-logo";
+import { safeEmailHref } from "@/lib/public/contact-links";
+import { SCHOOL, schoolBrand } from "@/lib/public/site";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
@@ -10,12 +13,13 @@ import { getCurrentSession } from "@/lib/auth";
 import LoginForm from "./login-form";
 
 export const metadata: Metadata = {
-  title: "Login | MyDCSAePortal",
-  description: "Sign in page for MyDCSAePortal.",
+  title: "Sign In",
+  robots: { index: false, follow: false },
 };
 
 export default async function LoginPage() {
-  const session = await getCurrentSession();
+  const [session, settings] = await Promise.all([getCurrentSession(), getPublicSiteSettings()]);
+  const brand = schoolBrand(settings);
 
   if (session) {
     redirect(session.emailVerified ? "/portal" : "/verify-email");
@@ -28,7 +32,7 @@ export default async function LoginPage() {
         <div className="relative hidden bg-primary text-white lg:block">
           <Image
             src={SCHOOL.assets.campus}
-            alt="Datamex College of Saint Adeline campus"
+            alt={`${brand.fullName} campus`}
             fill
             className="object-cover opacity-35"
             sizes="52vw"
@@ -46,19 +50,14 @@ export default async function LoginPage() {
 
             <div className="max-w-xl">
               <div className="mb-8 flex items-center gap-4">
-                <Image
-                  src={SCHOOL.assets.logo}
-                  alt="Datamex College of Saint Adeline logo"
-                  width={72}
-                  height={72}
-                  className="rounded-full bg-white p-2"
-                  priority
-                />
+                <SchoolLogo src={brand.logoUrl} className="size-18 rounded-full bg-white p-2" />
                 <div>
-                  <p className="text-2xl font-black tracking-tight mb-3">DATAMEX</p>
-                  <p className="text-sm font-semibold uppercase tracking-[0.22em] text-accent">
-                    College of Saint Adeline
-                  </p>
+                  <p className="text-2xl font-black tracking-tight mb-3 [overflow-wrap:anywhere]">{brand.shortName.toUpperCase()}</p>
+                  {brand.isDefault && (
+                    <p className="text-sm font-semibold uppercase tracking-[0.22em] text-accent">
+                      College of Saint Adeline
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -67,7 +66,7 @@ export default async function LoginPage() {
                 Student access starts here.
               </h1>
               <p className="mt-6 text-white/82 ">
-                Sign in to continue to the Datamex College of Saint Adeline
+                Sign in to continue to the {brand.fullName}
                 student information management system.
               </p>
             </div>
@@ -91,16 +90,9 @@ export default async function LoginPage() {
             <div className="rounded-xl border border-white/80 bg-white/90 p-6 shadow-2xl shadow-primary/10 backdrop-blur sm:p-8">
               <div className="mb-8 text-center">
                 <div className="mx-auto mb-5 grid size-20 place-items-center rounded-md bg-primary">
-                  <Image
-                    src={SCHOOL.assets.logo}
-                    alt="Datamex College of Saint Adeline logo"
-                    width={56}
-                    height={56}
-                    className="rounded-full bg-white p-2"
-                    priority
-                  />
+                  <SchoolLogo src={brand.logoUrl} className="size-14 rounded-full bg-white p-2" />
                 </div>
-  
+                <p className="font-semibold text-primary [overflow-wrap:anywhere] lg:hidden">{brand.schoolName}</p>
                 <h2 className="mt-3 text-xl font-black tracking-tight">
                   Welcome back
                 </h2>
@@ -109,7 +101,7 @@ export default async function LoginPage() {
                 </p>
               </div>
 
-              <LoginForm />
+              <LoginForm helpHref={safeEmailHref(settings.contactEmail) || "/contact"} />
             </div>
           </div>
         </div>

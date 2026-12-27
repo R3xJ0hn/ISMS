@@ -1,19 +1,11 @@
-type LastSchoolAddressIdentity = {
-  houseNumber: string | null;
-  subdivision: string | null;
-  street: string | null;
-  barangay: string;
-  city: string;
-  province: string;
-  postalCode: string | null;
-};
+import type { Address } from "@/lib/types/catalog";
 
 export type LastSchoolIdentity = {
   schoolName: string;
   schoolId: string | null;
   shortName: string | null;
   schoolType: string;
-  address: LastSchoolAddressIdentity | null;
+  address: Address | null;
 };
 
 /** Compare readable school details without creating duplicates from casing or spaces. */

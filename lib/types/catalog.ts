@@ -34,3 +34,5 @@ export type ProgramOption = {
   programType: string;
   academicLevels: AcademicLevelOption[];
 };
+
+export type AssignmentState = { success: boolean; message: string; fieldErrors?: Partial<Record<string, string>> };

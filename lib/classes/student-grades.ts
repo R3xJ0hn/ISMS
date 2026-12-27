@@ -1,112 +1,96 @@
-import { getStudentRecordReport } from "./student";
+import { studentGradeStatus } from "./archived-grades";
+import { getStudentGradeIndex, loadStudentGrades, type StudentClassInfo } from "./student";
 import { getClassCalendar } from "@/lib/academics/calendar";
-import { getClassPeriodVisibility } from "./period-visibility";
 import { getEmployeeFullName } from "@/lib/employees/names";
-import { formatStudentName } from "@/lib/utils";
-import type { ClassCalendar } from "@/lib/academics/calendar";
-import type { ClassSummaryStudent } from "./spreadsheet";
+import { normalizeEquivalent } from "@/lib/grade-equivalence";
+import { firstQueryValue, formatStudentName } from "@/lib/utils";
+import type { StudentClassworkResult } from "./spreadsheet";
 
-export type StudentClassGrade = Pick<
-  ClassSummaryStudent,
-  "periodGrades" | "average" | "remarks" | "note"
-> & {
-  classId: string;
-  classCode: string;
-  subject: string;
-  code: string | null;
-  units: string | null;
-  instructorName: string;
-  sectionName: string;
-  schoolYear: string;
-  term: string;
-  calendar: ClassCalendar;
-  periodVisibility: Record<string, boolean>;
-  availability: "available" | "hidden" | "not_connected" | "unavailable";
-  message: string | null;
-};
-const first = (value: string | string[] | undefined) =>
-  (Array.isArray(value) ? value[0] : value)?.trim() || "";
-export async function getStudentClassGrades({
-  schoolYear,
-  term,
-}: { schoolYear?: string | string[]; term?: string | string[] } = {}) {
-  let selectedYear = first(schoolYear),
-    selectedTerm = first(term);
-  const report = await getStudentRecordReport({
-    choose: (rows) => {
-      const years = [...new Set(rows.map((r) => r.schoolYear))]
-        .sort()
-        .reverse();
-      selectedYear ||= years[0] ?? "";
-      const matching = rows.filter((r) => r.schoolYear === selectedYear);
-      selectedTerm ||= matching[0] ? String(matching[0].academicTermId) : "";
-      return matching.filter((r) => String(r.academicTermId) === selectedTerm);
-    },
-  });
-  const schoolYears = [...new Set(report.allClasses.map((r) => r.schoolYear))]
-    .sort()
-    .reverse();
-  const terms = [
-    ...new Map(
-      report.allClasses
-        .filter((r) => r.schoolYear === selectedYear)
-        .map((r) => [
-          String(r.academicTermId),
-          {
-            value: String(r.academicTermId),
-            label: `${r.academicTerm.scheme.name} / ${r.academicTerm.name}`,
-          },
-        ]),
-    ).values(),
-  ];
-  const grades: StudentClassGrade[] = report.classes.map(({ row, result }) => ({
+function subjectDetails(row: StudentClassInfo) {
+  return {
     classId: String(row.id),
     classCode: row.classCode,
+    schoolYear: row.schoolYear,
+    gradeStatus: studentGradeStatus(row),
     subject: row.subject?.name ?? row.subjectName,
     code: row.subject?.code ?? null,
     units: row.subject?.units?.toString() ?? null,
     instructorName: getEmployeeFullName(row.teacher.employee),
     sectionName: row.sectionName,
-    schoolYear: row.schoolYear,
-    term: row.academicTerm.name,
     calendar: getClassCalendar(row),
-    periodVisibility: getClassPeriodVisibility(row),
-    ...(result.success
-      ? {
-          periodGrades: result.record.periodGrades,
-          average: result.record.average,
-          remarks: result.record.remarks,
-          note: result.record.note,
-        }
-      : { periodGrades: {}, average: null, remarks: null, note: null }),
-    availability: result.success
-      ? "available"
-      : !getClassCalendar(row).periods.some((p) => p.visible)
-        ? "hidden"
-        : !row.spreadsheetUrl
-          ? "not_connected"
-          : "unavailable",
-    message: result.success ? null : result.message,
-  }));
-  return {
-    student: report.student
-      ? {
-          name: formatStudentName(report.student),
-          studentNumber: report.student.studentNumber,
-        }
-      : null,
-    schoolYears,
-    schoolYear: selectedYear || null,
-    term: selectedTerm,
-    terms,
-    grades,
-    message:
-      report.message ??
-      (!grades.length
-        ? "No classes are assigned to you for this school year and term."
-        : null),
   };
 }
-export type StudentClassGradesReport = Awaited<
-  ReturnType<typeof getStudentClassGrades>
->;
+
+function classGrade(row: StudentClassInfo, result: StudentClassworkResult) {
+  const subject = subjectDetails(row);
+  return {
+    ...subject,
+    archived: row.archives.length > 0,
+    periodGrades: result.success ? result.record.periodGrades : {},
+    average: result.success ? result.record.average : null,
+    remarks: result.success ? normalizeEquivalent(result.record.remarks) ?? result.record.remarks : null,
+    note: result.success ? result.record.note : null,
+    availability: result.success ? "available"
+      : !subject.calendar.periods.some(p => p.visible) ? "hidden"
+      : !row.spreadsheetUrl && row.status !== "locked" && !row.archives.length ? "not_connected"
+      : "unavailable",
+    message: result.success ? null : result.message,
+  } as const;
+}
+
+export type StudentClassGrade = ReturnType<typeof classGrade>;
+export type GradeFilters = { schoolYear: string; term: string; classId: string };
+export type GradeQuery = Partial<Record<keyof GradeFilters, string | string[]>>;
+
+export async function getStudentClassGrades({ schoolYear, term, classId }: GradeQuery = {}) {
+  const { student, rows } = await getStudentGradeIndex();
+  const schoolYears = [...new Set(rows.map(row => row.schoolYear))];
+  const selectedYear = firstQueryValue(schoolYear).trim();
+  const selectedTerm = firstQueryValue(term).trim();
+  const selectedClass = firstQueryValue(classId).trim();
+  const termOptions = new Map<string, { value: string; label: string; scheme: string }>();
+  const subjects = rows.map(row => {
+    const { academicTerm } = row;
+    const value = String(row.academicTermId);
+    termOptions.set(value, { value, label: academicTerm.name, scheme: academicTerm.scheme.name });
+    return {
+      value: String(row.id),
+      label: `${row.classCode} · ${row.subject?.name ?? row.subjectName}`,
+      schoolYear: row.schoolYear,
+      term: value,
+    };
+  });
+  const terms = [...termOptions.values()];
+  const selected = rows.filter(row =>
+    (!selectedYear || row.schoolYear === selectedYear) &&
+    (!selectedTerm || String(row.academicTermId) === selectedTerm) &&
+    (!selectedClass || String(row.id) === selectedClass),
+  );
+  const load = student && loadStudentGrades(student, selected);
+
+  // Each result stays on the server and is awaited only inside its own Suspense boundary.
+  const grades = load ? selected.map(row => ({
+    ...subjectDetails(row),
+    result: load(row)
+      .then(entry => entry && classGrade(entry.row, entry.result))
+      .catch(() => classGrade(row, { success: false, message: "Unable to load this grade. Refresh to try again." })),
+  })) : [];
+
+  return {
+    student: student ? { id: student.id, name: formatStudentName(student), studentNumber: student.studentNumber } : null,
+    schoolYears,
+    schoolYear: selectedYear,
+    term: selectedTerm,
+    classId: selectedClass,
+    terms,
+    subjects,
+    grades,
+    message: !student ? "Your student record is not available. Contact the registrar."
+      : !rows.length ? "No classes are assigned to you yet."
+      : !grades.length ? "No classes match these filters. Clear the filters to see all your grades."
+      : null,
+  };
+}
+
+export type StudentGradesReport = Awaited<ReturnType<typeof getStudentClassGrades>>;
+export type StudentGradeRow = StudentGradesReport["grades"][number];

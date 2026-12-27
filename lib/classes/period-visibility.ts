@@ -1,5 +1,5 @@
 import { getClassCalendar, type ClassCalendar } from "@/lib/academics/calendar";
-import { parseRecordId } from "@/lib/utils";
+import { parseRecordId, readSingleFormValue } from "@/lib/utils";
 
 export type ClassPeriodName = string;
 export type ClassPeriodVisibility = Record<string, boolean>;
@@ -55,16 +55,10 @@ export function parseClassPeriodVisibilityForm(
       visible: boolean;
     }
   | (ClassPeriodVisibilityFormState & { success: false }) {
-  const single = (name: string) => {
-    const values = form.getAll(name);
-    return values.length === 1 && typeof values[0] === "string"
-      ? values[0]
-      : "";
-  };
-  const id = parseRecordId(single("classId")),
-    termId = parseRecordId(single("termId")),
-    period = single("period"),
-    visible = single("visible");
+  const id = parseRecordId(readSingleFormValue(form, "classId")),
+    termId = parseRecordId(readSingleFormValue(form, "termId")),
+    period = readSingleFormValue(form, "period"),
+    visible = readSingleFormValue(form, "visible");
   if (
     !id ||
     !termId ||

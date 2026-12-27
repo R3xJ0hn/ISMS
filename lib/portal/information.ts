@@ -1,3 +1,4 @@
+import { addressSelect, latestApplication } from "@/lib/admission/records";
 import { requireSession } from "@/lib/auth";
 import { getEmployeeFullName } from "@/lib/employees/names";
 import type { Prisma } from "@/lib/generated/prisma/client";
@@ -38,10 +39,7 @@ const studentSelection = {
   email: true,
   phone: true,
   facebookAccount: true,
-  address: { select: {
-    houseNumber: true, street: true, subdivision: true, barangay: true,
-    city: true, province: true, postalCode: true,
-  } },
+  address: { select: addressSelect },
   guardians: {
     orderBy: [{ isPrimary: "desc" }, { createdAt: "desc" }, { id: "desc" }],
     take: 1,
@@ -51,8 +49,7 @@ const studentSelection = {
     },
   },
   applications: {
-    orderBy: [{ submittedAt: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }, { id: "desc" }],
-    take: 1,
+    ...latestApplication,
     select: {
       academicLevel: true,
       programType: true,
@@ -110,7 +107,7 @@ function studentInformation(student: StudentRecord, accountImage: string | null 
     userImage: student.userImage?.trim() || accountImage?.trim() || null,
     studentNumber: student.studentNumber,
     personal: {
-      birthDate: formatDateInput(student.birthDate),
+      birthDate: student.birthDate ? formatDateInput(student.birthDate) : null,
       birthplace: student.birthplace,
       gender: student.gender,
       civilStatus: student.civilStatus,
@@ -169,7 +166,7 @@ export async function getMyInformation(): Promise<MyInformation> {
       where: { userId, user: { role: "teacher", emailVerified: true } },
       select: { employee: { select: employeeSelection }, user: { select: { userImage: true } } },
     });
-    return { ...information, profile: teacher ? teacherInformation(teacher.employee, teacher.user.userImage) : null };
+    return { ...information, profile: teacher ? teacherInformation(teacher.employee, teacher.user?.userImage ?? null) : null };
   }
 
   const email = normalizeEmail(session.email);
@@ -177,7 +174,7 @@ export async function getMyInformation(): Promise<MyInformation> {
   const identity = await findStudentByEmail(email, { id: true });
   if (!identity) return information;
   const student = await prisma.student.findFirst({
-    where: { id: identity.id, email: literalInsensitiveEquality(email) }, select: studentSelection,
+    where: { id: identity.id, studentStatus: "Active", email: literalInsensitiveEquality(email) }, select: studentSelection,
   });
   if (!student) return information;
   let accountImage: string | null = null;

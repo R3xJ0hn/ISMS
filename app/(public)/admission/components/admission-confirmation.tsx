@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Download, FileCheck2, QrCode } from "lucide-react";
 import { drawQr, wrapCanvasText } from "@/lib/qr-code";
+import { formatDateTime } from "@/lib/utils";
 import type { AdmissionConfirmation } from "./wizard-state";
 
 const REQUIRED_DOCUMENT_NOTE =
@@ -39,10 +40,7 @@ function drawAdmissionSlip(
   context.fillText(confirmation.submissionId, 90, 260);
   context.font = "400 18px Arial";
   context.fillStyle = "#4b5563";
-  context.fillText(`Submitted: ${new Intl.DateTimeFormat("en-PH", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(confirmation.submittedAt))}`, 470, 245);
+  context.fillText(`Submitted: ${formatDateTime(confirmation.submittedAt)}`, 470, 245);
 
   drawQr(context, confirmation.submissionId, 290, 340, 320);
 
@@ -136,10 +134,7 @@ export default function AdmissionConfirmationView({
               <div className="min-w-0">
                 <dt className="font-semibold text-gray-600">Submitted at</dt>
                 <dd className="mt-1 leading-6 text-gray-950">
-                  {new Intl.DateTimeFormat("en-PH", {
-                    dateStyle: "medium",
-                    timeStyle: "short",
-                  }).format(new Date(confirmation.submittedAt))}
+                  {formatDateTime(confirmation.submittedAt)}
                 </dd>
               </div>
             </dl>

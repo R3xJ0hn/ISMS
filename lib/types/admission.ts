@@ -46,6 +46,27 @@ export type AdmissionSubmissionResult = {
   submissionId?: string;
   submittedAt?: string;
   message?: string;
+  existingRecord?: boolean;
+};
+
+export type AdmissionIdentityInput = {
+  firstName?: string;
+  lastName?: string;
+  birthDate?: string;
+};
+
+export type AdmissionDuplicateCheckResult = {
+  success: boolean;
+  exists?: boolean;
+  message?: string;
+};
+
+export type AdmissionRecoveryInput = AdmissionIdentityInput & { email?: string };
+
+export type AdmissionRecoveryResult = {
+  success: boolean;
+  kind?: "review-slip" | "password-setup" | "forgot-password";
+  message: string;
 };
 
 export type ReviewFormValues = StudentSubmissionProfile & {

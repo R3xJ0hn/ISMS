@@ -1,12 +1,9 @@
 import * as XLSX from "xlsx";
-import type { ClassStudentGrades } from "./enrolled-grades";
+import type { EnrolledClassStudent } from "./enrolled-grades";
+import { formatRosterSurname } from "./roster-cross-match";
 
-export type ClassGradeExportStudent = {
-  id: string;
-  name: string;
-  studentNumber: string | null;
-  grades: ClassStudentGrades | null;
-};
+export type ClassGradeExportStudent = Pick<EnrolledClassStudent,
+  "studentNumber" | "lastName" | "firstName" | "middleName" | "suffix" | "grades">;
 
 export type ClassGradeExportDetails = {
   periods: { key: string; name: string }[];
@@ -57,7 +54,9 @@ export function createClassGradesWorkbook(
 ): XLSX.WorkBook {
   const headers = [
     "Student number",
-    "Student name",
+    "Last name",
+    "First name",
+    "Middle name",
     ...details.periods.map((p) => p.name),
     "Final average",
     "Equivalent",
@@ -73,7 +72,9 @@ export function createClassGradesWorkbook(
         : details.gradeAvailability;
     return [
       textCell(student.studentNumber),
-      textCell(student.name),
+      textCell(formatRosterSurname(student)),
+      textCell(student.firstName),
+      textCell(student.middleName),
       ...details.periods.map((p) =>
         gradeCell(grades?.periodGrades[p.key] ?? null),
       ),
@@ -86,7 +87,9 @@ export function createClassGradesWorkbook(
   const gradesSheet = XLSX.utils.aoa_to_sheet([headers.map(textCell), ...rows]);
   gradesSheet["!cols"] = [
     { wch: 20 },
-    { wch: 36 },
+    { wch: 26 },
+    { wch: 26 },
+    { wch: 22 },
     ...Array.from({ length: details.periods.length + 1 }, () => ({ wch: 15 })),
     { wch: 22 },
     { wch: 36 },

@@ -3,7 +3,7 @@
  * STUDENT GRADES GOOGLE SHEETS API
  *
  * Supported actions:
- * 1. student
+ * 1. student (optional gradesOnly skips activity worksheets)
  * 2. all_students
  * 3. all_classworks
  * 4. class_roster (INPUT identities only; REPORT is not required)
@@ -270,8 +270,7 @@ function parseCalendar(raw) {
   return { periods, averageColumn: raw.averageColumn, equivalentColumn: raw.equivalentColumn };
 }
 
-function getAllReportStudents(book, students, requireCompleteReport = false, calendar) {
-  const index = buildStudentIndex(students);
+function getAllReportStudents(book, students, requireCompleteReport = false, calendar, index = buildStudentIndex(students)) {
   const report = book.getSheetByName("REPORT");
 
   if (!report) {
@@ -623,14 +622,14 @@ function readPeriod(
 // ACTION 1: ALL CLASSWORKS
 // =====================================
 
-function getAllClassworks(book, input, settings, calendar) {
-  const periods = calendar.periods.map(period =>
-    readPeriod(book, period, input, settings)
-  );
+function readClassworkPeriods(book, input, settings, calendar, studentName = null) {
+  return calendar.periods.map(period => readPeriod(book, period, input, settings, studentName));
+}
 
+function getAllClassworks(book, input, settings, calendar) {
   return {
     ...getSubject(input),
-    periods
+    periods: readClassworkPeriods(book, input, settings, calendar)
   };
 }
 
@@ -664,7 +663,8 @@ function getStudentRecord(
   input,
   settings,
   studentNum,
-  calendar
+  calendar,
+  gradesOnly = false
 ) {
   const students = getStudents(input);
   const index = buildStudentIndex(students);
@@ -683,7 +683,8 @@ function getStudentRecord(
     book,
     students,
     false,
-    calendar
+    calendar,
+    index
   );
 
   const reportRecord = reportStudents.find(
@@ -696,15 +697,7 @@ function getStudentRecord(
     throw studentRequestError("STUDENT_REPORT_NOT_FOUND");
   }
 
-  const periods = calendar.periods.map(period =>
-    readPeriod(
-      book,
-      period,
-      input,
-      settings,
-      student.student_name
-    )
-  );
+  const periods = gradesOnly ? [] : readClassworkPeriods(book, input, settings, calendar, student.student_name);
 
   return {
     student_num: student.student_num,
@@ -813,7 +806,8 @@ function doPost(e) {
           input,
           settings,
           clean(body.studentNum),
-          calendar
+          calendar,
+          body.gradesOnly === true
         );
         break;
     }

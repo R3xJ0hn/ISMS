@@ -1,61 +1,49 @@
 import type { ReactNode } from "react";
+import { cookies } from "next/headers";
 
 import { AppSidebar } from "@/components/app-sidebar";
 import { ClassroomPortal } from "@/components/classroom/classroom-portal";
+import { ClassroomThemeProvider } from "@/components/classroom/classroom-theme";
 import { PortalToastProvider } from "@/components/portal/toasts";
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-} from "@/components/ui/breadcrumb";
-import { Separator } from "@/components/ui/separator";
+import { PortalHeader, PortalHeaderProvider } from "@/components/portal/portal-header";
 import {
   SidebarInset,
   SidebarProvider,
-  SidebarTrigger,
 } from "@/components/ui/sidebar";
 import { requireSession } from "@/lib/auth";
-import { classroomTheme, portalTheme } from "@/lib/portal/theme";
+import { getSchoolBrand } from "@/lib/site-settings/service";
+import { classroomThemeCookie, portalTheme } from "@/lib/portal/theme";
+
+export const metadata = {
+  robots: { index: false, follow: false },
+};
 
 export default async function PortalLayout({
   children,
 }: {
   children: ReactNode;
 }) {
-  const session = await requireSession();
+  const [session, brand] = await Promise.all([requireSession(), getSchoolBrand()]);
   if (session.role === "teacher" || session.role === "student") {
+    const dark = (await cookies()).get(classroomThemeCookie)?.value === "dark";
     return (
-      <div style={classroomTheme} className="min-h-svh bg-background text-foreground">
+      <ClassroomThemeProvider initialDark={dark}>
         <PortalToastProvider>
-          <ClassroomPortal session={{ id: session.id, email: session.email, role: session.role }}>{children}</ClassroomPortal>
+          <ClassroomPortal brand={brand} session={{ id: session.id, email: session.email, role: session.role }}>{children}</ClassroomPortal>
         </PortalToastProvider>
-      </div>
+      </ClassroomThemeProvider>
     );
   }
   return (
     <SidebarProvider style={portalTheme}>
       <PortalToastProvider>
-        <AppSidebar session={session} />
-        <SidebarInset className="min-w-0 bg-background">
-          <header className="flex h-16 shrink-0 items-center gap-2 border-b border-border bg-background/95 transition-[width,height] ease-linear backdrop-blur-sm group-has-data-[collapsible=icon]/sidebar-wrapper:h-12">
-            <div className="flex items-center gap-2 px-4">
-              <SidebarTrigger className="-ml-1" />
-              <Separator
-                orientation="vertical"
-                className="mr-2 data-[orientation=vertical]:h-4"
-              />
-              <Breadcrumb>
-                <BreadcrumbList>
-                  <BreadcrumbItem>
-                    <BreadcrumbLink href="/portal">Portal</BreadcrumbLink>
-                  </BreadcrumbItem>
-                </BreadcrumbList>
-              </Breadcrumb>
-            </div>
-          </header>
-          {children}
-        </SidebarInset>
+        <PortalHeaderProvider>
+          <AppSidebar session={session} />
+          <SidebarInset className="min-w-0 bg-background">
+            <PortalHeader />
+            {children}
+          </SidebarInset>
+        </PortalHeaderProvider>
       </PortalToastProvider>
     </SidebarProvider>
   );

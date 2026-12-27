@@ -1,4 +1,4 @@
-import { studentProfileFromRecord, studentUpdateSelect, type StudentUpdateQueryResult } from "@/lib/admission/records";
+import { guardianLinkSelect, latestApplication as latestApplicationQuery, studentProfileFromRecord, studentUpdateSelect, type StudentUpdateQueryResult } from "@/lib/admission/records";
 import { parseDateInput, validateEmail } from "@/lib/validation";
 import { addressDataFromProfile, firstInvalidStudentUpdateField, guardianDataFromProfile, normalizeStudentUpdateInput, studentDataFromProfile, type UpdateStudentRecordInput } from "./student-fields";
 import { resolveLastSchool, runLastSchoolTransaction } from "./last-school-store";
@@ -176,8 +176,8 @@ export async function createStudentUpdateUrl(studentId: string, recipientEmail: 
   if (!validateEmail(email) || email.length > 320) throw new Error("Invalid student email.");
   const updateUrl = new URL("/admission/update", getAppBaseUrl());
   const token = await prisma.$transaction(async (tx) => {
-    const student = await tx.student.findUnique({ where: { id }, select: { email: true, userImage: true } });
-    if (!student || normalizeEmail(student.email) !== email) throw new Error("The student email changed. Request a new link.");
+    const student = await tx.student.findUnique({ where: { id, studentStatus: "Active" }, select: { email: true, userImage: true } });
+    if (!student?.email || normalizeEmail(student.email) !== email) throw new Error("The student email changed. Request a new link.");
     let user = await tx.user.findFirst({
       where: { email: { equals: email, mode: "insensitive" } }, select: { id: true, role: true, sessionVersion: true },
     });
@@ -220,11 +220,12 @@ export async function getStudentUpdateRecord(token: string) {
   const student = await prisma.student.findUnique({
     where: {
       id: BigInt(payload.studentId),
+      studentStatus: "Active",
     },
     select: studentUpdateSelect,
   });
 
-  if (!student) {
+  if (!student?.email) {
     return null;
   }
 
@@ -284,22 +285,15 @@ export async function updateStudentRecordFromToken(
       const student = await tx.student.findUnique({
         where: {
           id: BigInt(payload.studentId),
+          studentStatus: "Active",
         },
         select: {
           id: true,
           email: true,
           addressId: true,
-          guardians: {
-            orderBy: [{ isPrimary: "desc" }, { createdAt: "desc" }],
-            take: 1,
-            select: {
-              id: true,
-              guardianId: true,
-            },
-          },
+          guardians: guardianLinkSelect,
           applications: {
-            orderBy: [{ submittedAt: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }, { id: "desc" }],
-            take: 1,
+            ...latestApplicationQuery,
             select: {
               id: true,
               applicationStatus: true,
@@ -309,7 +303,7 @@ export async function updateStudentRecordFromToken(
         },
       });
 
-      if (!student) {
+      if (!student?.email) {
         throw new Error("Student record not found.");
       }
 

@@ -3,6 +3,7 @@ import type { Prisma } from "@/lib/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { literalInsensitiveEquality, normalizeEmail } from "@/lib/utils";
 import { redirect } from "next/navigation";
+import { studentClassTeacherWhere } from "@/lib/teachers/records";
 
 const studentIdentitySelection = {
   id: true, firstName: true, middleName: true, lastName: true, suffix: true, studentNumber: true,
@@ -16,7 +17,7 @@ export async function findStudentByEmail<const Selection extends Prisma.StudentS
   const email = normalizeEmail(emailAddress);
   if (!email) return null;
   const students = await prisma.student.findMany({
-    where: { email: literalInsensitiveEquality(email) }, select, take: 2,
+    where: { studentStatus: "Active", email: literalInsensitiveEquality(email) }, select, take: 2,
   });
   return students.length === 1 ? students[0] : null;
 }
@@ -31,6 +32,9 @@ export async function getCurrentStudent() {
 export function studentClassMembershipWhere(studentId: bigint) {
   return {
     students: { some: { studentId } },
-    teacher: { user: { role: "teacher" as const, emailVerified: true } },
+    OR: [
+      { teacher: studentClassTeacherWhere },
+      { archives: { some: { grades: { some: { studentId } } } } },
+    ],
   };
 }

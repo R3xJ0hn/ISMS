@@ -61,19 +61,33 @@ Create a file named `.env` in the project root, beside `package.json`. There is 
 Start with these settings and replace every placeholder:
 
 ```dotenv
-DATABASE_URL="postgresql://DB_USER:DB_PASSWORD@DB_HOST:5432/DB_NAME?sslmode=require"
+DATABASE_URL="postgresql://DB_USER:DB_PASSWORD@DB_HOST:5432/DB_NAME?sslmode=verify-full"
 APP_URL="http://localhost:3000"
 JWT_SECRET="REPLACE_WITH_YOUR_GENERATED_SESSION_SECRET"
 STUDENT_UPDATE_LINK_SECRET="REPLACE_WITH_A_SEPARATE_GENERATED_SECRET"
 ```
 
-For Neon, use the connection string from your database dashboard. `JWT_SECRET` must contain at least 32 bytes. Generate a random secret with this command, then run it again for `STUDENT_UPDATE_LINK_SECRET`:
+For Neon, use the connection string from your database dashboard with `sslmode=verify-full` to explicitly verify the server certificate and hostname. Use the same SSL setting in your deployment's `DATABASE_URL`. `JWT_SECRET` must contain at least 32 bytes. Generate a random secret with this command, then run it again for `STUDENT_UPDATE_LINK_SECRET`:
 
 ```sh
 node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 ```
 
 Keep `.env` private. Use your actual HTTPS website address for `APP_URL` when deploying. Restart the development server after changing environment settings.
+
+### Public search listings
+
+Set `APP_URL` to the public HTTPS address of this application and redeploy. Canonical links, homepage structured data and the sitemap use `APP_URL`, falling back to `NEXT_PUBLIC_APP_URL` or Vercel’s `VERCEL_PROJECT_PRODUCTION_URL`. Without a public HTTPS address, the app omits these links and returns an empty sitemap.
+
+### Set up your school
+
+Each database has one school identity. Admins and super admins can open **Site Settings** and scroll to **Branding**, enter the school's name, add an optional header subtitle and upload a JPEG, PNG or WebP logo up to 5 MB. The portal header preview updates before you save. Uploads use the same Cloudinary credentials as profile photos. Leave the upload blank to keep a saved logo, or select **Remove current logo** to stop displaying it.
+
+The saved name appears in portal headers, page titles, search and sharing metadata, and email subjects. Changing the name or logo keeps the original public sections, photos and contact details in place. A different name uses a school icon until you upload a logo. Use the shortcuts on the same page to jump to **About Us** or **Contact**. Each section has its own **Save changes** button. Search engines may take time to refresh their listings.
+
+For an existing database missing any branding columns, apply [the branding SQL update](prisma/add-school-branding.sql) once before deploying. Fresh databases created from the current schema already include them.
+
+After deployment, check `/robots.txt` and `/sitemap.xml` on the public site. The sitemap should list the homepage, public information pages, admissions and published program pages. A verified site owner can submit the sitemap and request indexing for the homepage in [Google Search Console](https://search.google.com/search-console).
 
 ### Choose one email provider
 
@@ -208,6 +222,16 @@ npx prisma generate --generator client
 
 The runner applies [the class-code and status upgrade](prisma/updates/20261018_class_code_status.sql) in a transaction. It preserves existing class data and student assignments, gives existing classes a permanent `CLS-` reference and an **Ongoing** status, and checks the result before committing. Repeating it preserves existing codes and statuses. Use this upgrade after `db push` on an empty development database as well.
 
+#### Enable grade archives
+
+For an existing database, apply [the grade archive migration](prisma/updates/20261226_grade_archives.sql) once in a transaction before deploying the updated portal. It adds `grade_archives`, `student_grades`, and `student_period_grades`. Existing classes keep their status. If Prisma already created these tables on a fresh database, apply only the unique index and three checks at the end of the SQL file. Regenerate the Prisma client before building.
+
+Next, apply [the grade correction migration](prisma/updates/20261226_grade_field_changes.sql) once in a transaction. It identifies existing records as complete snapshots. Deploy the updated portal to all instances before publishing corrections. Older readers cannot reconstruct a result from individual field changes.
+
+#### Enable historical student records
+
+For an existing database with required student email and birth date columns, apply [the historical student migration](prisma/updates/20261225_historical_students.sql) once in a transaction. It assigns **Active** to existing students and preserves their admissions, accounts, and class memberships. For a fresh database created from the updated Prisma schema, install only the `students_status_identity_check` constraint from that file. Regenerate the Prisma client and deploy the updated app before entering historical records.
+
 #### Install admission updates and notifications
 
 For an existing database, check the target and current schema first:
@@ -245,8 +269,8 @@ Sign in with the first administrator account and prepare these items in order:
 3. **Manage Programs:** edit program information, then click a program's name, code, or subject count to assign its subjects.
 4. **Manage Branch Programs:** select which programs each branch offers. Public admission and class creation use these assignments.
 5. **Manage Last Schools:** add verified schools for the admission dropdown. Add and Edit School share the same form and require the school's ID; students do not need to enter it when suggesting a school. Review student suggestions here before making them available to everyone.
-6. **Site Settings:** fill in the About Us and Contact content used by the public website.
-7. Add employees, activate teacher accounts, and prepare student records using the instructions below.
+6. **Site Settings** lets you set the school name and logo under Branding, then edit About Us and Contact.
+7. Add employees and prepare student records using the instructions below. Teacher accounts can be activated before or after class assignment.
 8. **Academic Terms:** create a scheme and assign it to each program. In **Manage Classes**, choose the school year, saved academic term, branch, program, subject, teacher, section, and year level. Add students to the roster and save.
 
 Public program listings also need public content such as a slug, display title and code, overview, and category. A program can remain available for admission without appearing in the public catalog.
@@ -268,7 +292,7 @@ The sidebar groups pages by task:
 - **Students:** Admissions, Manage Students, and Manage Last Schools.
 - **Academics:** Manage Classes, Manage Programs, Manage Subjects, and Manage Branch Programs.
 - **People & Access:** Manage Employees, Manage Teachers, Manage Users, and Login History.
-- **Website:** Site Settings, About Us, and Contact.
+- **Website** includes a single Site Settings page for Branding, About Us, and Contact.
 
 Each account sees only the links its role can access. Teachers and students continue to open their own class workspace after signing in.
 
@@ -276,19 +300,40 @@ Each account sees only the links its role can access. Teachers and students cont
 
 Saving a profile does not automatically create a usable login account. There is no public **Create account** option on the login page.
 
+Students and teachers can use the switch beside their profile picture to choose light mode (sun, left) or dark mode (moon, right). The browser remembers this setting for both classroom roles for one year. Public pages and the admin portal keep their usual appearance.
+
 ### Teachers
 
 1. Open **Manage Employees** and add the teacher's employee record, including their real email address.
 2. Set the employee role to **Teacher** and choose the correct employment status. Resigned employees cannot activate a new teacher account.
 3. Open **Manage Teachers** and select **Send account setup email**.
-4. The teacher opens the email and chooses a password. Saving the password verifies their email and creates both the login account and teacher link.
+4. The teacher opens the email and chooses a password. Saving the password verifies their email and creates the login account. If classes were assigned earlier, the account attaches to the existing teacher profile and retains those classes.
 5. The teacher signs in at `/login` and opens **My Classes**.
 
 A saved, eligible Teacher employee can also choose **Forgot password?** on the login page and enter their employee email to set their first password. This account-creation path is for teachers only. Admin, Registrar, and Non-teaching employee records do not receive teacher accounts through it. Non-teaching is an employee classification, not a portal login role.
 
+**Assign classes before account setup:** Add/Edit Class lists saved, non-resigned Teacher employees, including those with no account or an unverified email. Pending setup is shown beside their names. Saving an assignment creates an employee-linked teacher profile without creating a login or password. Student enrollment and class lists do not depend on the teacher's email verification; the teacher must still verify their own email before accessing the portal.
+
+For an existing database, enable pending teacher profiles once:
+
+```sh
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/updates/20261103_pending_teacher_accounts.sql
+npx prisma generate --generator client
+```
+
+This only makes `teachers.user_id` optional; its unique account link and foreign keys remain, and existing records are preserved. New databases created from the current Prisma schema already support pending profiles.
+
 ### Students
 
 New applicants begin at `/admission`. They select a branch and program, complete the form, and receive an application confirmation. This submission does not automatically create their login account.
+
+After **Step 3: Student Information**, admission checks the first name, last name, and birth date against saved student records. A matching record opens an email confirmation step. The student enters the email already saved with the school:
+
+- A pending applicant receives their admission review slip by email, with the saved submission reference or application ID and registrar requirements.
+- A student with an assigned student number or approved admission receives a password setup email if they have no portal account. This includes bulk-admitted students whose admission is still Draft.
+- A student who already has a portal account continues to **Forgot password**.
+
+Unmatched email addresses do not receive a slip or setup link. Students can return to correct their personal details or contact the registrar if their saved email needs changing. The final submission also checks for an existing identity, so another email address or simultaneous submission cannot create a duplicate public application.
 
 To activate a saved student's account:
 
@@ -301,7 +346,18 @@ Completing the secure update moves a draft admission to review. Administrators r
 
 Students with an admission **Under review** are asked to review their information each time they sign in. They can save corrections or choose **Continue to classes**. Saving changes the admission to **Updated**, creates a dashboard notification, and allows the student to return to classes. The admission still needs administrator approval. Continuing without saving keeps its current review status. Existing emailed student-update links also notify administrators after a successful save; approved students remain approved.
 
-### Bulk Admit spreadsheet
+### Record a former student
+
+1. Search **Manage Students** by student number. Edit an existing record to keep its class history.
+2. For a missing student, open **Admissions → Add Student** and choose **Historical student**. Select **Graduated**, **Withdrawn**, **Transferred**, or **Inactive**. Use **Inactive** if the reason is unknown.
+3. Choose the branch, program, and academic level. Enter the student number, first name, and last name. Leave unknown details blank.
+4. Save the record. It appears in **Manage Students** under the selected status and skips the admission review queue. The system creates an approved admission for the academic details. It creates no portal account and sends no email.
+
+In **Bulk Admit**, choose **Historical student** and set a default status. Each row requires only `Student Number`, `First Name`, and `Last Name`. Format student numbers as text to retain leading zeros. An optional `Student Status` column overrides the default for individual rows. You can include `Middle Name`, `Suffix`, `Email Address`, `Birth Date`, and `Gender` when known.
+
+Changing an active student to a historical status ends their portal sessions and preserves their class records. If a student returns, confirm their identity with the registrar, open **Manage Students → Edit**, select **Active**, and complete the required profile fields. Use the existing student account setup process if the student has no login. A name alone cannot identify a returning student reliably when the saved birth date is missing.
+
+### Regular Bulk Admit spreadsheet
 
 In **Students → Admissions → Bulk Admit**, select the admission details that apply to every row, then upload your file. The modal includes the format instructions and an example:
 
@@ -378,7 +434,7 @@ Use the grading workbook layout expected by the script; an arbitrary spreadsheet
 - Sign in as the assigned teacher, open **My Classes → a class → Overview**, and select the add/edit icon on the spreadsheet connection card to save the Google Sheets link.
 - Open **Classwork** or **Grades** to view the records. Students see only their own records for classes they belong to.
 
-Teachers can open **My Classes → a class → Students** to compare the connected Google Sheet with saved students and class enrollment. The view includes matching issues and enrolled students missing from the sheet, with the same comparison rules as the admin Class view. Database names show saved profile photos, with pastel initials when a photo is unavailable. Use **Refresh** to check again. Comparisons are read-only and available only for the teacher's assigned classes; correct spreadsheet entries in Google Sheets and ask an administrator to update saved student records or enrollment.
+Teachers can search the roster for their assigned class in **Students**. The **Grades** tab lets them export the enrolled students' grades. For live classes, selecting a matched student opens their activity record.
 
 In **Grades**, select an enrolled student's name to view their individual activities and scores in the same layout as the student portal. Names open records only when their student number uniquely matches the class enrollment. Teachers can view all grading periods, including those hidden from students. **Back to grades** returns to the class summary.
 
@@ -405,35 +461,75 @@ Copy the updated [script/app-script.js](script/app-script.js) to Apps Script and
 
 Teachers can release or hide each configured grading period independently through **Overview → Student record visibility**. Hidden periods are withheld from student classwork and grades; the final average and equivalent are also hidden while any configured period is hidden.
 
-Student **My grades** uses the student's saved class enrollments. Choose a school year and academic term to view grades from each connected spreadsheet, using the same `GOOGLE_SCRIPT_URL` and `GOOGLE_SCRIPT_SECRET` service as the class workspace. Subject names/codes, units, instructors, class references, and grading-period definitions come from the database. The page requests only the signed-in student's record and respects each teacher's grading-period visibility; final averages, equivalents, and summary notes stay hidden until all periods are released.
+Student **My grades** lists enrolled classes by school year and academic term. Live grades come from the teacher’s connected spreadsheet. Published grades come from the database, including during corrections. Each student sees only their own results. The teacher’s visibility settings apply to both sources. Final averages, equivalents, and overall notes stay hidden until all periods are released.
 
-The latest assigned school year is selected first, followed by its first assigned academic term. Term options come from the student's classes, including third terms and migrated **Term not assigned** records. Missing links or spreadsheet failures are shown per class, so available grades remain visible. Identity, membership, spreadsheet mapping, and visibility are checked again after remote requests. Grades, Classwork, and To-dos share this loading and privacy logic in `lib/classes/student.ts`.
+My Grades shows all enrolled subjects, grouped by school year and term with the newest first. Open **Filters** to choose a school year, term, or individual subject, then select **Apply filters**. Use **Clear filters** to return to all grades. The subject list appears first. Each grade appears as its source responds, and a spreadsheet error stays with the affected subject. On a phone, expand **Grading periods** to see individual scores. Use **Refresh grades** to check for updates.
+
+Select **Download PDF** on **My grades** to download the subjects matching the current filters. Clear the filters first for a full report. The PDF groups subjects by school year, year level and term, with separate pages for different branches and programs. Only visible equivalents are included. This preliminary evaluation is for personal reference. It contains personal information, so keep it private.
+
+The PDF uses the school logo from **Site Settings** in the header and as a centered watermark at 10% opacity on each page. If the logo is unavailable, the report still downloads.
+
+The server uses Calibri Regular and Bold from the Windows Fonts folder when available. On other hosts, provide licensed `calibri.ttf` and `calibrib.ttf` in `private/fonts/` before building, or set `CALIBRI_FONT_DIR` to their directory on the running server. The folder is ignored by Git. If either font is missing, the PDF uses the bundled Roboto Condensed fonts.
+
+The portal checks student identity, enrollment, spreadsheet mapping, and period visibility after each live grade request. To speed up Google Sheets reads, deploy the updated [Apps Script](script/app-script.js) at the existing URL. The optional `gradesOnly` flag skips activity worksheets for My Grades. Earlier deployments still work and send the full student record.
 
 Student **To-dos** lists only activities without a recorded score from classes marked **Ongoing**, grouped by subject. Each task shows its grading period, category, and points and links to that class's Classwork tab. Zero scores and recorded values such as ABS or INC are excluded, along with Additional Points. Only the signed-in student's records and released periods are used. Classes in Grade finalization or Locked status are excluded. Use **Refresh** to reload records; unavailable classwork appears in a separate expandable notice so it is not mistaken for having no tasks.
 
 ### Add class students
 
-In **Manage Classes**, use the Branch, School year, Year level, Program, and Term dropdowns to narrow the table. Desktop search and filters share one row; scroll the filter strip to reach more options, with **Clear filters** kept on the right whenever filters are active. The table shows the school year and term together in one column. Student profile thumbnails show each name on hover or keyboard focus, with pastel initials when a photo is missing and a `+N` badge for the rest of the roster.
+In **Manage Classes**, use the labeled Branch, School year, Year level, Program, Term, and Status dropdowns to narrow the table. Selected filters are highlighted in violet. Desktop search and filters share one row; scroll the filter strip to reach more options, with **Clear** kept on the right whenever filters are active. On mobile, open **Filters** to view the controls and active-filter count. Changing or clearing filters preserves your search, sorting, and chosen page size and returns the table to its first page. The table shows the school year and term together in one column. Student profile thumbnails show each name on hover or keyboard focus, with pastel initials when a photo is missing and a `+N` badge for the rest of the roster.
 
-Class rows are grouped by **School year → Semester → Program → Year level**. Each group shows its matching class count, and column sorting applies within those groups. A group's heading repeats when its records continue onto another page.
+Class rows are grouped by **School year → Academic term → Year level → Program**. The newest year, highest term position, and highest year level appear first. Programs are alphabetical by code. Column sorting applies within each group. A group's heading repeats when its records continue onto another page.
 
-Every class receives a permanent reference such as **CLS-15**. Search by this code to find the assignment; its reference stays the same when class details change. In Add/Edit Class, administrators can choose **Ongoing**, **Grade finalization** (classes have ended while grades and missing work are being finalized), or **Locked**. These are display statuses for now: they do not restrict teachers' spreadsheet or visibility changes. The **Status** filter helps locate classes in each stage.
+Every class receives a permanent reference such as **CLS-15**. Search by this code or filter by status. Use **Ongoing** during instruction and **Grade finalization** while accepting late work and checking grades. Save the class and check enrollment before selecting **Locked** in Manage Classes.
 
-Teacher **My Classes** and student **My classes** use the same school year, academic term, program, and year-level groups. Newest school years appear first; academic terms follow their saved order. Within each group, cards show **Ongoing**, then **Grade finalization**, then **Locked**, with subjects alphabetized within each status. Every card displays its class code and status. Search by class code, subject, or program, or combine the school year, term, year level, program, and status filters.
+Teacher and student **My Classes** use the same grouping and order as Manage Classes. Within a group, subjects appear alphabetically. Classes with the same subject are ordered by status, starting with **Ongoing**, then **Grade finalization**, then **Locked**. Every card displays its class code and status. Search by class code, subject, or program, or combine the school year, term, year level, program, and status filters.
 
 In Add/Edit Class, search for saved students by name or number and select a dropdown result. The selected roster shows their names and photos, with a remove button.
 
-**Upload Excel** can match a roster against saved students using `Student Number` and `Name` columns. It is a reference import, not student creation. Check the match preview, confirm the selection, then **save the class** to apply it.
+In **Add Class** or **Edit Class**, choose **Upload Excel → Download roster template**. Use the first worksheet with **Student Number**, **Last Name**, **First Name**, and optionally **Middle Name**. Keep student numbers as text to preserve leading zeros. If you include a middle name, it must match the saved record. Leave it blank or omit the column if unknown. Choose **Validate students** to review each match, then **Save selection**. Unresolved rows are skipped and existing selections are kept. Save the class to apply the roster.
 
 ### View a class and compare its student lists
 
-Click a subject in **Manage Classes** to open **Class view**. The **Student list** tab shows saved enrollment, student numbers, names, profile photos, each configured grading period, final averages, and equivalents, with search, sorting, and pagination. Grades come from the connected Google Sheet and attach only to a unique matching student number. Excel exports use the same configured period columns. Use **Refresh grades** after spreadsheet changes.
+Click a subject in **Manage Classes** to open **Class view**. The enrollment count appears beside the teacher’s name. Search the roster by name or student number. The table shows student numbers, names, and grade equivalents. Select **Show grades** beside **Equivalent** to reveal the configured grading periods and final averages. On narrow screens, swipe across the table to see more grades. Select **Hide grades** to collapse those columns. Live grades match by student number. Archived grades link directly to the saved student record. Expand the grade columns to see available scores and overall notes.
 
-Choose **Export → Excel (.xlsx)** to download every enrolled student, including students outside the current search or page. The workbook includes grades and a separate sheet of class details. Missing matches and unavailable grades are labeled explicitly; student numbers retain their leading zeros. Enrollment remains visible and exportable if the spreadsheet cannot be loaded.
+Expand **Class details** to edit a live class, change its status, or open cross-match. **Needs review** shows how many roster entries need attention.
 
-Open **Google Sheets cross-match** to compare the connected spreadsheet with the database. This reads names from **INPUT column B** and student numbers from **column F**, starting at **row 11**. It does not depend on the REPORT tab, so you can investigate roster problems even when the grade summary fails. Enable **INPUT!G7** to allow the roster to be read.
+#### Publish or correct official grades
 
-The comparison matches exact student numbers, preserving capitalization and leading zeros. Database names display in the sheet's **Last name, First name Middle name** format, excluding the separate suffix field. Name checks compare the last name and complete first name, including every word of a multiword first name. Middle names are ignored, whether omitted, abbreviated, or different in the spreadsheet. Comparison ignores capitalization, extra whitespace, and spacing around the comma, while keeping name order, punctuation, and accents. It flags missing numbers or names, duplicate numbers or names, unmatched students, name differences, and students saved in the database but not enrolled in this class. **Name differs** stays amber; other issues are red to draw attention. Switch between **Google Sheet students** and **Missing from sheet** tabs to view the two lists. **Refresh** reads the current lists again. Comparing does not edit the database or spreadsheet; use **Edit class** or correct the sheet yourself.
+1. In **Manage Classes**, choose **Locked** or open **Class details → Archive sheet**. The portal reads the existing Apps Script `all_students` report. No script changes are required for archiving.
+2. Choose **Validate grades**. Review the roster, period grades, average, equivalent, and overall note. Resolve missing, duplicate, or invalid records. Check name differences and any sheet rows excluded because the student is not enrolled. Acknowledge warnings only after reviewing them.
+3. Choose **Lock and archive**. The portal rechecks the source and enrollment. If anything changed, review the new preview. Saving the grades and locking the class happen in one transaction.
+4. Open **Class details → Archive history** to check the saved results. Deleting or changing the spreadsheet no longer affects the official grades. Activities, individual scores, and per-period notes are excluded. Cross-match still needs the original sheet when explicitly opened.
+
+**Older classes** marked **Archive required** need a first upload. In **Class details → Upload grades**, download the prefilled template. On the first worksheet, supply **Student Number**, **Last Name**, **First Name**, optional **Middle Name**, and **Equivalent**. Keep student numbers as text. Use the portal grading scale or **INC**. Period columns follow the class curriculum. Leave unavailable periods, **Average**, and **Notes** empty. Missing scores remain unknown. Include one row for every enrolled student and remove unrelated rows. Upload an XLSX, XLS, or CSV file up to 5 MB and 2,000 students, then validate and confirm.
+
+**Corrections** require an Admin or Super Admin. Change **Locked** to **Grade finalization**, enter a reason, and correct the source. Submit the full roster again. Compare **Official** and **Proposed** values for each changed field. Expand **View full roster** to check unchanged students. For file corrections, download the template with the official grades filled in. Omit an optional column to keep its values. Blank cells in a supplied column clear those values after a warning.
+
+The first version saves every student. Later versions save only the period grades, average, equivalent, or overall note that changed for each student. For example, correcting one midterm score adds one student revision and one period score. The other scores carry forward. If nothing changed, choose **Re-lock and keep** to keep the existing version. The class roster remains protected. The previous grades stay official until the new version saves.
+
+**Archive history** shows how many records were saved and how many carried forward. Opening a version shows the entire class as of that publication. Earlier full archives remain readable. Keep all versions because later ones depend on earlier records.
+
+**Permissions** allow Admin and Super Admin to manage classes and publish grades. Registrar can view and export grades, inspect cross-match, and upload the first file for an already locked class. Only Super Admin can open the source spreadsheet from the portal. Assigned teachers can connect or replace links on unlocked classes. Google Drive sharing remains separate.
+
+#### Export grades and check the roster
+
+Use **Refresh grades** beside the roster search after spreadsheet changes. Choose **Export → Excel (.xlsx)** to download every enrolled student, including students outside the current search or page. The first columns are **Student number**, **Last name**, **First name**, and **Middle name**. Suffixes appear with the last name. Missing middle names stay blank. Grade uploads accept these columns or the combined **Student Name** column from older templates. The workbook includes grades and a separate sheet of class details. Missing matches and unavailable grades are labeled explicitly. Student numbers retain their leading zeros. Enrollment remains visible and exportable if the spreadsheet cannot be loaded.
+
+Admin, Registrar, and Super Admin can open **Class details → Google Sheets cross-match** to compare the connected spreadsheet with the database. This reads names from **INPUT column B** and student numbers from **column F**, starting at **row 11**. It does not depend on the REPORT tab, so you can investigate roster problems even when the grade summary fails. Enable **INPUT!G7** to allow the roster to be read.
+
+The comparison matches exact student numbers, preserving capitalization and leading zeros. Database names display in the sheet's **Last name Suffix, First name Middle name** format. Name checks compare the last name and complete first name, including every word of a multiword first name. Middle names and common suffixes such as Jr., Sr., II, and III do not cause false differences when they are omitted or placed differently in the sheet. Comparison ignores capitalization, extra whitespace, and spacing around the comma, while keeping compound surnames, given-name words, and accents. **Name differs** stays amber; other issues are red.
+
+Use **Sheet roster** to see every row, **Flagged** to investigate issues, **Matched** to check successful matches, and **Missing from sheet** to see enrolled students without a matching number in the spreadsheet. The review total counts each flagged row once and adds any missing students. Use the result filter to narrow the list by issue, or search by name, student number, or sheet row.
+
+- Click a database student's name or photo to open their saved record.
+- **Not enrolled in this class → Enroll** adds that saved student to the current class.
+- **Not found in database → Admit** opens the admission form over the comparison with the student number and class details filled in. Confirm the name and number. For former students choose **Historical student**, then **Save and enroll** to save both records together or **Save only** to skip enrollment. For a regular admission, save the form and then select **Enroll**. The comparison refreshes in place. Clear the **Not found in database** filter to see the saved student.
+- **Missing from sheet → Unenroll** removes only that class membership after confirmation; the student record is kept.
+
+Actions recheck the current spreadsheet and database before saving. Duplicate or ambiguous identities cannot be enrolled automatically. An administrator can reopen an older locked class to fix enrollment before its first archive. Published rosters remain protected. **Refresh** reloads the comparison. These actions never change the Google Sheet.
+
+Teachers can open activity records while the class is live. Archived results contain grades and overall notes only.
 
 Existing Apps Script installations must copy the updated [script/app-script.js](script/app-script.js) and update their deployed version to enable the new `class_roster` action. Keep the same deployment URL and shared secret.
 
@@ -452,7 +548,9 @@ Run these from the project root:
 | `npm run build` | Create a production build. |
 | `npm start` | Run a completed production build. |
 
-The `npm test` suite mocks email and spreadsheet providers and does not connect to the database.
+Run `npm test` from the project root. The tests use sample records and isolated services, so you can run them without a database or Google account. For a single suite, run `npx tsx --test tests/class-grade-order.test.ts` with the desired filename.
+
+Import pure functions directly in tests. For server modules, use `loadModule` from `tests/load-module.ts` and pass an explicit map of dependencies. The loader compiles each file once and creates a fresh context for each call. Unmocked imports fail the test. `loadAppsScript` runs the local script against sample spreadsheet data.
 
 Production builds need network access to download the configured Google fonts. For deployment, provide the environment settings to your host, use an HTTPS `APP_URL`, prepare the database and its SQL protections separately, then run the build and start commands. `npm start` uses production cookies, so serve production through HTTPS.
 
@@ -494,7 +592,12 @@ Before adding another helper or component, check these shared pieces:
 
 | Need | Existing code |
 | --- | --- |
-| Search, filters, sorting, and pagination | `components/portal/interactive-table.tsx`, with `data-table.tsx` for rendering. |
+| Admin page title, description, actions, and back link | Use `PortalPageHeader` or `PortalFormPage` from `components/portal/page-header.tsx`. The admin layout's `PortalHeaderProvider` and `PortalHeader` display them in one compact top bar; classroom pages retain their inline heading. New pages supply their own `title` and `description`, with optional action children. |
+| Search, filters, sorting, and pagination | `components/portal/interactive-table.tsx` handles table controls. Use `SearchField` from `components/portal/search-field.tsx` for a standalone search box. |
+| Page headings and account forms | `components/public/page-header.tsx` renders public page headings. `components/auth/account-card.tsx` and `password-setup-form.tsx` share the account layout and password fields. |
+| Admission and student records | `lib/admission/student-fields.ts` maps public and editor fields. `records.ts` defines the database selections. Both admin editors use `managed-students.ts` and both tables use `components/portal/student-columns.tsx`. |
+| Class lists and updates | `lib/classes/grouping.ts` controls ordering and filter choices. `student-preview.ts` prepares card and table data. `cache.ts` lists the pages refreshed after class changes. |
+| Server actions | Public account actions live in `app/(public)/auth-actions.ts`. Portal account and academic actions live in `app/portal/account-actions.ts` and `app/portal/academic-actions.ts`. Admissions and class pages have their own action modules. Export explicit async functions from these files. |
 | Branch/program or program/subject selections | `components/portal/assignment-form.tsx`; `readFormRecordIds` in `lib/utils.ts` validates selections, including explicit clear-all submissions. |
 | Form drafts, save notifications, and return navigation | `usePortalFormFeedback` in `components/portal/toasts.tsx`; modal forms can use `usePreservedFormDraft` without navigating. |
 | Student address and guardian updates | `lib/admission/student-relations.ts`, called inside each authorized update transaction. Shared records are copied before editing. |

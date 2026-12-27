@@ -10,7 +10,7 @@ import { getEmailVerificationRecord } from "@/lib/auth/email-verification";
 import { ConfirmationForm, RequestVerificationForm } from "./verification-forms";
 
 export const metadata: Metadata = {
-  title: "Verify Email | MyDCSAePortal",
+  title: "Verify Email",
   description: "Verify your email address to access your portal account.",
   robots: { index: false, follow: false },
   referrer: "no-referrer",

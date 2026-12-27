@@ -8,9 +8,7 @@ import {
   ClipboardList,
   GraduationCap,
   History,
-  Info,
   LayoutDashboard,
-  Mail,
   PanelsTopLeft,
   Settings2,
   Users,
@@ -59,7 +57,7 @@ const adminGroups: SidebarLinkGroup[] = [
   {
     title: "Academics",
     items: [
-      { title: "Manage Classes", href: "/portal/classes", icon: ClipboardList, superAdminOnly: true },
+      { title: "Manage Classes", href: "/portal/classes", icon: ClipboardList },
       { title: "Manage Programs", href: "/portal/programs", icon: BookOpen, superAdminOnly: true },
       { title: "Manage Subjects", href: "/portal/subjects", icon: BookOpen, superAdminOnly: true },
       { title: "Academic Terms", href: "/portal/academic-terms", icon: Settings2, superAdminOnly: true },
@@ -79,13 +77,14 @@ const adminGroups: SidebarLinkGroup[] = [
     title: "Website",
     items: [
       { title: "Site Settings", href: "/portal/site-settings", icon: Settings2, exact: true },
-      { title: "About Us", href: "/portal/site-settings/about", icon: Info },
-      { title: "Contact", href: "/portal/site-settings/contact", icon: Mail },
     ],
   },
 ];
 
 function getSidebarGroups(role: UserRoleValue): SidebarLinkGroup[] {
+  if (role === UserRole.registrar) return [{ title: "Academics", items: [
+    { title: "Manage Classes", href: "/portal/classes", icon: ClipboardList },
+  ] }];
   if (role === UserRole.admin || role === UserRole.superAdmin) {
     return adminGroups.map((group) => ({
       ...group,

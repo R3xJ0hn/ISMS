@@ -18,10 +18,48 @@ import {
   getClassGradeSortValue,
 } from "@/lib/classes/presentation";
 
+export function AssignedStudentTable({ roster, classId, archived }: { roster: ClassRosterProfile[]; classId: string; archived: boolean }) {
+  return (
+    <section aria-label="Class roster" className="overflow-hidden rounded-xl border bg-card shadow-sm">
+      <InteractivePortalTable
+        rows={roster}
+        rowKey={(student) => student.id}
+        searchValue={({ name, studentNumber }) => `${name} ${studentNumber ?? ""}`}
+        searchLabel="Search enrolled students"
+        searchPlaceholder="Name or student number"
+        toolbarControls={false}
+        initialSort={{ column: "Student", direction: "asc" }}
+        rowLabel="students"
+        emptyTitle="No students enrolled in this class"
+        className="table-fixed"
+        cellClassName="px-3 py-3 align-middle wrap-anywhere"
+        columns={[
+          {
+            header: "Student",
+            sortValue: (student) => student.name,
+            cell: ({ id, name, imageUrl }) => archived ? <StudentIdentity id={id} name={name} imageUrl={imageUrl} /> : (
+              <Link href={`/portal/my-classes/${classId}/students/${id}`} prefetch={false}
+                className="block w-fit max-w-full rounded-md hover:text-primary focus-visible:ring-2 focus-visible:ring-ring">
+                <StudentIdentity id={id} name={name} imageUrl={imageUrl} />
+              </Link>
+            ),
+          },
+          {
+            header: "Student number",
+            headerClassName: "w-1/3 px-2 [&_button]:whitespace-normal",
+            sortValue: (student) => student.studentNumber,
+            cell: (student) => student.studentNumber || "Not assigned",
+          },
+        ]}
+      />
+    </section>
+  );
+}
+
 function summaryColumns(
   profiles: ReadonlyMap<string, ClassRosterProfile>,
   classId: string,
-  periods: { key: string; name: string }[],
+  fields: ReturnType<typeof classGradeFields>,
 ): InteractiveTableColumn<ClassSummaryStudent>[] {
   return [
     {
@@ -43,7 +81,7 @@ function summaryColumns(
             nameClassName="font-medium text-foreground"
           />
         );
-        return profile ? (
+        return profile && !row.archived ? (
           <Link
             href={`/portal/my-classes/${classId}/students/${profile.id}`}
             className="group -mx-2.5 -my-1.5 flex min-w-0 items-center gap-3 rounded-xl border border-transparent px-2.5 py-1.5 text-foreground transition-colors hover:border-border/70 hover:bg-muted/60 focus-visible:border-border focus-visible:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 motion-reduce:transition-none"
@@ -63,7 +101,7 @@ function summaryColumns(
         );
       },
     },
-    ...classGradeFields(periods).map(
+    ...fields.map(
       ([header, field]): InteractiveTableColumn<ClassSummaryStudent> => ({
         header,
         className: "text-right tabular-nums",
@@ -101,7 +139,8 @@ export function StudentSummaryTable({
   const columns = summaryColumns(
     matchClassStudentProfiles(students, roster),
     classId,
-    periods,
+    classGradeFields(periods).filter(([, key]) =>
+      students.some(row => !row.archived || getClassGradeValue(row, key) != null)),
   );
   return (
     <InteractivePortalTable
@@ -118,7 +157,7 @@ export function StudentSummaryTable({
       initialSort={{ column: "Student name", direction: "asc" }}
       rowLabel="students"
       emptyTitle="No student records yet"
-      className="min-w-260"
+      className={columns.length > 5 ? "min-w-260" : "min-w-150"}
     />
   );
 }

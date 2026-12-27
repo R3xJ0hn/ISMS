@@ -4,7 +4,7 @@ import type { UserRole } from "@/lib/generated/prisma/enums";
 import { prisma } from "@/lib/prisma";
 import { getProfileForUser, getProfilesForUsers, ProfileIdentityError, type Profile, type UserIdentity } from "./profiles";
 import { cleanupProfileImage, parseProfileImageInput, prepareProfileImage } from "./profile-image";
-import { parseRecordId } from "@/lib/utils";
+import { parseRecordId, readSingleFormValue } from "@/lib/utils";
 
 export type ManagedUser = {
   id: string;
@@ -72,9 +72,7 @@ const unavailable: UserImageFormState = {
 
 export async function updateUserImage(_previousState: UserImageFormState, formData: FormData): Promise<UserImageFormState> {
   await requireAdmin();
-  const ids = formData.getAll("userId");
-  const id = ids.length === 1 && typeof ids[0] === "string"
-    ? parseRecordId(ids[0], { canonical: true, maxDigits: 19 }) : null;
+  const id = parseRecordId(readSingleFormValue(formData, "userId"), { canonical: true, maxDigits: 19 });
   if (id === null) return unavailable;
 
   const image = parseProfileImageInput(formData);

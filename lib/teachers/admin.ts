@@ -28,7 +28,7 @@ function visibleTeacherEmployeeWhere(superAdminEmail: string) {
 export async function getTeacherEmployees() {
   const superAdmin = await requireSuperAdmin();
   const employees = await prisma.employee.findMany({ where: visibleTeacherEmployeeWhere(superAdmin.email), select: teacherEmployeeSelect, orderBy: [{ lastName: "asc" }, { firstName: "asc" }, { id: "asc" }] });
-  const emails = [...new Set(employees.filter((employee) => !employee.teacher).map((employee) => normalizeEmail(employee.emailAddress)))];
+  const emails = [...new Set(employees.filter((employee) => employee.teacher?.userId == null).map((employee) => normalizeEmail(employee.emailAddress)))];
   const users = emails.length ? await prisma.user.findMany({ where: { OR: emails.map((email) => ({ email: literalInsensitiveEquality(email) })) }, select: { email: true } }) : [];
   const conflicts = new Set(users.map((user) => normalizeEmail(user.email)));
   return employees.map((employee) => serializeTeacherEmployee(employee, conflicts.has(normalizeEmail(employee.emailAddress))));
@@ -40,7 +40,7 @@ export async function getTeacherEmployeeForInvitation(employeeRecordId: string) 
   if (id === null) return null;
   const employee = await prisma.employee.findFirst({ where: { id, ...visibleTeacherEmployeeWhere(superAdmin.email) }, select: teacherEmployeeSelect });
   if (!employee) return null;
-  const conflict = !employee.teacher && await prisma.user.findFirst({ where: { email: literalInsensitiveEquality(normalizeEmail(employee.emailAddress)) }, select: { id: true } });
+  const conflict = employee.teacher?.userId == null && await prisma.user.findFirst({ where: { email: literalInsensitiveEquality(normalizeEmail(employee.emailAddress)) }, select: { id: true } });
   return serializeTeacherEmployee(employee, Boolean(conflict));
 }
 
@@ -56,7 +56,7 @@ export async function inviteTeacher(_previousState: TeacherFormState, formData: 
       const locked = await tx.$queryRaw<Array<{ id: bigint }>>(Prisma.sql`SELECT "id" FROM "employees" WHERE "id" = ${parsed.employeeId} FOR UPDATE`);
       if (locked.length !== 1) return { kind: "state", state: unavailable };
       const employee = await tx.employee.findFirst({ where: { id: parsed.employeeId, ...visibleTeacherEmployeeWhere(superAdmin.email) }, select: teacherEmployeeSelect });
-      if (!employee || employee.status === EmployeeStatus.Resigned || employee.teacher) return { kind: "state", state: unavailable };
+      if (!employee || employee.status === EmployeeStatus.Resigned || employee.teacher?.userId != null) return { kind: "state", state: unavailable };
       const email = normalizeEmail(employee.emailAddress);
       if (!validTeacherInvitationEmail(email) || await tx.user.findFirst({ where: { email: literalInsensitiveEquality(email) }, select: { id: true } })) {
         return { kind: "state", state: unavailable };

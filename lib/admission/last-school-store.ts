@@ -1,3 +1,4 @@
+import { lastSchoolSelect } from "./records";
 import { Prisma } from "@/lib/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { addressDataFromProfile, lastSchoolDataFromProfile, type UpdateStudentRecordInput } from "./student-fields";
@@ -14,25 +15,6 @@ export class LastSchoolSelectionError extends Error {
     this.name = "LastSchoolSelectionError";
   }
 }
-
-const schoolIdentitySelect = {
-  verificationStatus: true,
-  schoolName: true,
-  schoolId: true,
-  shortName: true,
-  schoolType: true,
-  address: {
-    select: {
-      houseNumber: true,
-      subdivision: true,
-      street: true,
-      barangay: true,
-      city: true,
-      province: true,
-      postalCode: true,
-    },
-  },
-} satisfies Prisma.LastSchoolSelect;
 
 // These columns are fixed application constants, never values from a submitted form.
 const identityColumns = [
@@ -75,7 +57,7 @@ export async function resolveLastSchool(
 
     const selectedSchool = await tx.lastSchool.findUnique({
       where: { id },
-      select: schoolIdentitySelect,
+      select: lastSchoolSelect,
     });
 
     if (

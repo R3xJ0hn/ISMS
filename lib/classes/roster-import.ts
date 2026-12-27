@@ -1,19 +1,33 @@
 import type { CellObject, WorkSheet } from "xlsx";
+import { normalizeHeader, nullableInputText } from "@/lib/utils";
+import { formatRosterSurname } from "./roster-cross-match";
 
 export const classRosterImportMaxBytes = 5 * 1024 * 1024;
 export const classRosterImportMaxRows = 1000;
 const maxColumns = 50;
 
+export const rosterHeaders = {
+  studentNumber: "Student Number",
+  lastName: "Last Name",
+  firstName: "First Name",
+  middleName: "Middle Name",
+} as const;
+type RosterField = keyof typeof rosterHeaders;
 export type ClassRosterStudent = {
   id: string;
-  name: string;
   studentNumber: string | null;
+  lastName: string;
+  firstName: string;
+  middleName: string | null;
+  suffix?: string | null;
 };
 
 export type ClassRosterImportRow = {
   rowNumber: number;
   studentNumber: string;
-  name: string;
+  lastName: string;
+  firstName: string;
+  middleName: string;
   studentId: string | null;
   message: string;
 };
@@ -63,11 +77,17 @@ function isExpectedWorkbook(bytes: Uint8Array, extension: string) {
   return signature.every((value, index) => bytes[index] === value);
 }
 
-function headerKind(cell: CellObject | undefined) {
-  const name = readText(cell).toLowerCase().replace(/[\s._-]+/gu, "");
-  if (["studentnumber", "studentno"].includes(name)) return "studentNumber";
-  if (["name", "fullname", "studentname"].includes(name)) return "name";
-  return null;
+function headerKind(cell: CellObject | undefined): RosterField | undefined {
+  const header = normalizeHeader(readText(cell));
+  if (header === "studentno") return "studentNumber";
+  return (Object.keys(rosterHeaders) as RosterField[]).find(key => normalizeHeader(rosterHeaders[key]) === header);
+}
+
+function nameMismatch(row: ClassRosterImportRow, student: ClassRosterStudent) {
+  const surname = normalizeName(row.lastName);
+  if (surname !== normalizeName(student.lastName) && surname !== normalizeName(formatRosterSurname(student))) return "Last Name";
+  if (normalizeName(row.firstName) !== normalizeName(student.firstName)) return "First Name";
+  if (row.middleName && normalizeName(row.middleName) !== normalizeName(student.middleName ?? "")) return "Middle Name";
 }
 
 /** Read a reference list only. A matching row selects an existing student; it never creates a record. */
@@ -97,7 +117,7 @@ export async function parseClassRosterWorkbook(
       cellFormula: true, cellNF: true, cellText: false,
     });
     const sheet: WorkSheet | undefined = workbook.Sheets[workbook.SheetNames[0]];
-    if (!sheet?.["!ref"]) return { success: false, message: "The first worksheet is empty. Add Student Number and Name headers in row 1." };
+    if (!sheet?.["!ref"]) return { success: false, message: "The first worksheet is empty. Add Student Number, Last Name and First Name headers in row 1." };
 
     // !fullref retains the original range when sheetRows truncates parsing. Check
     // bounds before creating a grid, including worksheets with distant cells.
@@ -113,20 +133,15 @@ export async function parseClassRosterWorkbook(
       return { success: false, message: "The first worksheet can contain up to 1,000 student rows. Remove extra rows and try again." };
     }
 
-    let numberColumn: number | undefined;
-    let nameColumn: number | undefined;
+    const columns: Partial<Record<RosterField, number>> = {};
     for (let column = 0; column <= range.e.c; column += 1) {
       const kind = headerKind(sheet[xlsx.utils.encode_cell({ r: 0, c: column })]);
-      if (kind === "studentNumber") {
-        if (numberColumn !== undefined) return { success: false, message: "Keep only one Student Number column in the first worksheet." };
-        numberColumn = column;
-      } else if (kind === "name") {
-        if (nameColumn !== undefined) return { success: false, message: "Keep only one Name column in the first worksheet." };
-        nameColumn = column;
-      }
+      if (!kind) continue;
+      if (columns[kind] !== undefined) return { success: false, message: `Keep only one ${rosterHeaders[kind]} column in the first worksheet.` };
+      columns[kind] = column;
     }
-    if (numberColumn === undefined || nameColumn === undefined) {
-      return { success: false, message: "The first row must contain Student Number and Name headers." };
+    if (columns.studentNumber === undefined || columns.lastName === undefined || columns.firstName === undefined) {
+      return { success: false, message: "Row 1 must include Student Number, Last Name and First Name. Middle Name is optional." };
     }
 
     const savedByNumber = new Map<string, ClassRosterStudent[]>();
@@ -138,7 +153,7 @@ export async function parseClassRosterWorkbook(
       savedByNumber.set(number, saved);
     }
 
-    const parsed: { row: ClassRosterImportRow; validNumber: boolean; nameCell: CellObject | undefined }[] = [];
+    const parsed: ClassRosterImportRow[] = [];
     const occurrences = new Map<string, number>();
     for (let rowIndex = 1; rowIndex <= range.e.r; rowIndex += 1) {
       let empty = true;
@@ -146,39 +161,44 @@ export async function parseClassRosterWorkbook(
         if (!isEmptyCell(sheet[xlsx.utils.encode_cell({ r: rowIndex, c: column })])) { empty = false; break; }
       }
       if (empty) continue;
-      const number = readStudentNumber(sheet[xlsx.utils.encode_cell({ r: rowIndex, c: numberColumn })]);
-      const nameCell: CellObject | undefined = sheet[xlsx.utils.encode_cell({ r: rowIndex, c: nameColumn })];
-      parsed.push({
-        row: { rowNumber: rowIndex + 1, studentNumber: number.value, name: readText(nameCell), studentId: null, message: "" },
-        validNumber: number.valid, nameCell,
-      });
+      const cell = (column: number | undefined): CellObject | undefined =>
+        column === undefined ? undefined : sheet[xlsx.utils.encode_cell({ r: rowIndex, c: column })];
+      const number = readStudentNumber(cell(columns.studentNumber));
+      const last = cell(columns.lastName), first = cell(columns.firstName), middle = cell(columns.middleName);
+      const row: ClassRosterImportRow = {
+        rowNumber: rowIndex + 1, studentNumber: number.value, lastName: readText(last), firstName: readText(first),
+        middleName: nullableInputText(readText(middle)) ?? "", studentId: null, message: "",
+      };
+      if (!number.valid) row.message = "Use a student number stored as Text, without a formula or scientific notation.";
+      else if ([last, first, middle].some(c => !isEmptyCell(c) && !readText(c))) {
+        row.message = "Enter names as text without formulas.";
+      } else if (!row.studentNumber || !row.lastName || !row.firstName) {
+        row.message = "Student Number, Last Name and First Name are required.";
+      }
+      parsed.push(row);
       if (number.valid && number.value) occurrences.set(number.value, (occurrences.get(number.value) ?? 0) + 1);
     }
-    if (parsed.length === 0) return { success: false, message: "Add at least one student below the Student Number and Name headers." };
+    if (parsed.length === 0) return { success: false, message: "Add at least one student below the headers." };
 
-    const rows = parsed.map(({ row, validNumber, nameCell }) => {
-      if (!validNumber) {
-        row.message = "Use a student number stored as Text, without a formula or scientific notation.";
-      } else if (hasFormula(nameCell)) {
-        row.message = "Enter the student's name as text instead of a formula.";
-      } else if (!row.studentNumber || !row.name) {
-        row.message = "Student Number and Name are both required.";
-      } else if ((occurrences.get(row.studentNumber) ?? 0) > 1) {
+    for (const row of parsed) {
+      if (row.message) continue;
+      if ((occurrences.get(row.studentNumber) ?? 0) > 1) {
         row.message = "This student number appears more than once in the file. Keep one row and upload again.";
       } else {
         const matches = savedByNumber.get(row.studentNumber) ?? [];
         if (matches.length === 0) row.message = "No saved student matches this student number.";
         else if (matches.length > 1) row.message = "More than one saved student has this number. Correct the saved records first.";
-        else if (normalizeName(matches[0].name) !== normalizeName(row.name)) {
-          row.message = "The name does not match the saved student record. Use the student's complete saved name.";
-        } else {
-          row.studentId = matches[0].id;
-          row.message = "Ready to add.";
+        else {
+          const mismatch = nameMismatch(row, matches[0]);
+          if (mismatch) row.message = `${mismatch} does not match the saved student record.`;
+          else {
+            row.studentId = matches[0].id;
+            row.message = "Ready to add.";
+          }
         }
       }
-      return row;
-    });
-    return { success: true, rows };
+    }
+    return { success: true, rows: parsed };
   } catch {
     return { success: false, message: "Unable to read this Excel workbook. Save it as .xlsx or .xls and try again." };
   }

@@ -3,6 +3,7 @@ import {
   BookOpen,
   ChevronDown,
   CircleAlert,
+  CircleDashed,
   Clock3,
   EyeOff,
   GraduationCap,
@@ -14,9 +15,9 @@ import { type ClassPeriodVisibility } from "@/lib/classes/period-visibility";
 
 const resultThemes = {
   passed: {
-    card: "border-blue-200 bg-blue-50/70 dark:border-blue-900 dark:bg-blue-950/30",
-    icon: "bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-300",
-    value: "text-blue-950 dark:text-blue-100",
+    card: "border-blue-200 bg-blue-50/70 dark:border-border dark:bg-card",
+    icon: "bg-blue-100 text-blue-700 dark:bg-muted dark:text-emerald-300",
+    value: "text-blue-950 dark:text-accent-foreground",
     badge:
       "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300",
     label: "Passed",
@@ -50,6 +51,34 @@ const resultThemes = {
   },
 } as const;
 
+const gradeDescriptions = {
+  "In progress": "This class is ongoing. Your grade may change as more activities are graded.",
+  Provisional: "Your teacher is finalizing this grade. It may change until the class is locked.",
+  "Under correction": "This grade is being corrected. The last published grade is shown.",
+};
+
+export function StudentGradeBadge({ status }: { status: string | null }) {
+  if (status !== "In progress" && status !== "Provisional" && status !== "Under correction") return null;
+  const description = gradeDescriptions[status];
+  const ongoing = status === "In progress";
+  const Icon = ongoing ? CircleDashed : Clock3;
+
+  return (
+    <span
+      title={description}
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[11px] leading-3 font-medium ring-1 ring-inset",
+        ongoing ? "bg-emerald-50 text-emerald-800 ring-emerald-200 dark:bg-emerald-950 dark:text-emerald-300 dark:ring-emerald-800"
+          : "bg-amber-50 text-amber-900 ring-amber-200/80 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-800",
+      )}
+    >
+      <Icon aria-hidden="true" className="size-3" />
+      {status}
+      <span className="sr-only">. {description}</span>
+    </span>
+  );
+}
+
 export function StudentGradeSummary({
   record,
   visibility,
@@ -61,11 +90,11 @@ export function StudentGradeSummary({
     visibility ??
     Object.fromEntries(record.periods.map((period) => [period.key, true]));
   const allVisible =
-    record.periods.length > 0 &&
-    record.periods.every(({ key }) => periods[key]);
+    Object.keys(periods).length > 0 && Object.values(periods).every(Boolean);
   const result = getGradeEquivalent(
     allVisible ? record.average : null,
     allVisible ? record.remarks : null,
+    record.archived,
   );
   const theme = resultThemes[result.status];
   const StatusIcon = theme.Icon;
@@ -75,7 +104,7 @@ export function StudentGradeSummary({
       : allVisible
         ? record.average?.trim() || "—"
         : "—";
-  const showRounding =
+  const showRounding = !record.archived &&
     (result.status === "passed" || result.status === "failed") &&
     result.average !== null &&
     result.roundedAverage !== result.average;
@@ -110,7 +139,7 @@ export function StudentGradeSummary({
             </span>
           </div>
           <dl className="mt-6 grid min-w-0 gap-5 sm:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] sm:items-center sm:gap-8">
-            <div className="min-w-0">
+            {(!record.archived || record.average != null) && <div className="min-w-0">
               <dt className="text-sm font-medium text-muted-foreground">
                 Final average
               </dt>
@@ -139,7 +168,7 @@ export function StudentGradeSummary({
                   Your grade is marked incomplete.
                 </p>
               ) : null}
-            </div>
+            </div>}
             <div className="min-w-0 rounded-xl border border-black/5 bg-background/80 p-5 dark:border-white/10">
               <dt className="text-sm font-medium text-muted-foreground">
                 Grade equivalent
@@ -177,7 +206,7 @@ export function StudentGradeSummary({
         </section>
       )}
 
-      <section aria-labelledby="grading-periods-heading" className="min-w-0">
+      {record.periods.length > 0 && <section aria-labelledby="grading-periods-heading" className="min-w-0">
         <h3 id="grading-periods-heading" className="mb-3 text-sm font-semibold">
           Grading periods
         </h3>
@@ -207,16 +236,16 @@ export function StudentGradeSummary({
               </div>
             ))}
         </dl>
-      </section>
+      </section>}
 
-      {allVisible && (
+      {allVisible && (!record.archived || record.note) && (
         <dl className="grid min-w-0 gap-5 rounded-xl border bg-card p-5 text-sm sm:grid-cols-2">
-          <div className="min-w-0">
+          {!record.archived && <div className="min-w-0">
             <dt className="text-muted-foreground">Remarks</dt>
             <dd className="mt-1.5 whitespace-pre-wrap font-medium [overflow-wrap:anywhere]">
               {record.remarks ?? "—"}
             </dd>
-          </div>
+          </div>}
           <div className="min-w-0">
             <dt className="text-muted-foreground">Note</dt>
             <dd className="mt-1.5 whitespace-pre-wrap [overflow-wrap:anywhere]">

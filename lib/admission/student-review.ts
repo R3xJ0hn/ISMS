@@ -12,7 +12,7 @@ import { literalInsensitiveEquality, normalizeEmail, parseRecordId } from "@/lib
 import { parseDateInput, validateSchoolYear } from "@/lib/validation";
 import { LastSchoolSelectionError, resolveLastSchool, runLastSchoolTransaction } from "./last-school-store";
 import { hasCompleteLastSchoolIdentity } from "./last-school-identity";
-import { studentProfileFromRecord, studentUpdateSelect } from "./records";
+import { lastSchoolSelect, studentProfileFromRecord, studentUpdateSelect } from "./records";
 import { saveStudentAddress, saveStudentGuardian } from "./student-relations";
 import {
   addressDataFromProfile,
@@ -114,7 +114,7 @@ async function canonicalReviewSchool(
   if (recordId === null) throw new LastSchoolSelectionError();
   const school = await tx.lastSchool.findUnique({
     where: { id: recordId },
-    select: studentUpdateSelect.applications.select.lastSchool.select,
+    select: lastSchoolSelect,
   });
   if (school?.verificationStatus !== "verified" || !hasCompleteLastSchoolIdentity(school)) throw new LastSchoolSelectionError();
 
@@ -148,7 +148,7 @@ export async function saveStudentAdmissionReview(formData: FormData): Promise<St
 
       saveStage = "load-student";
       const students = await tx.student.findMany({
-        where: { email: literalInsensitiveEquality(normalizeEmail(account.email)) }, select: reviewSelect, take: 2,
+        where: { studentStatus: "Active", email: literalInsensitiveEquality(normalizeEmail(account.email)) }, select: reviewSelect, take: 2,
       });
       const student = students.length === 1 ? students[0] : null;
       const application = student?.applications[0];

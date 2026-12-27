@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, BookOpen, GraduationCap, RefreshCw } from "lucide-react";
 import { ClassBanner } from "@/components/classroom/class-banner";
 import { ClassworkView } from "@/components/classroom/classwork-view";
-import { StudentGradeSummary } from "@/components/classroom/student-grade-summary";
+import { StudentGradeBadge, StudentGradeSummary } from "@/components/classroom/student-grade-summary";
 import { WorkspaceTabs } from "@/components/classroom/workspace-tabs";
 import { Button } from "@/components/ui/button";
 import { formatAcademicLevel, formatTerm } from "@/lib/academic-levels";
@@ -62,7 +62,15 @@ export default async function StudentClassroomDetailPage({ params, searchParams 
   const gradeContent = (
     <section className="min-w-0 overflow-hidden rounded-xl border bg-card shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b p-5">
-        <div className="min-w-0 flex-1"><h2 className="font-semibold">My class grades</h2><p className="mt-1 text-sm text-muted-foreground [overflow-wrap:anywhere]">Your grade summary for {assignedClass.subjectName}.</p></div>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="font-semibold">My class grades</h2>
+            <StudentGradeBadge status={assignedClass.archiveLabel} />
+          </div>
+          <p className="mt-1 text-sm text-muted-foreground wrap-anywhere">
+            {assignedClass.status === "locked" && `${assignedClass.archiveLabel} · `}{assignedClass.subjectName}
+          </p>
+        </div>
         <Button asChild variant="outline" size="sm"><a href={`/portal/classroom/${assignedClass.id}?tab=grades`}><RefreshCw aria-hidden="true" />Refresh</a></Button>
       </div>
       {!grades.success ? (
@@ -78,7 +86,7 @@ export default async function StudentClassroomDetailPage({ params, searchParams 
   return (
     <main className="mx-auto flex min-w-0 w-full max-w-6xl flex-1 flex-col gap-5 p-4 md:p-8">
       <Button asChild variant="ghost" className="w-fit"><Link href="/portal/classroom"><ArrowLeft aria-hidden="true" />All classes</Link></Button>
-      <WorkspaceTabs overview={overview} classwork={<ClassworkView result={assignedClass.classwork} role="student" refreshHref={`/portal/classroom/${assignedClass.id}?tab=classwork`} />} grades={gradeContent} defaultTab={defaultTab} />
+      <WorkspaceTabs classInfo={{ subjectName: assignedClass.subjectName, classCode: assignedClass.classCode, sectionName: assignedClass.sectionName }} overview={overview} classwork={<ClassworkView result={assignedClass.classwork} role="student" refreshHref={`/portal/classroom/${assignedClass.id}?tab=classwork`} />} grades={gradeContent} defaultTab={defaultTab} />
     </main>
   );
 }

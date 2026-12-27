@@ -3,19 +3,23 @@ import {
   formatAcademicLevel,
   formatTerm,
 } from "@/lib/academic-levels";
+import { termPosition } from "@/lib/academics/calendar";
+import { compareNaturalText } from "@/lib/utils";
 import type { Prisma } from "@/lib/generated/prisma/client";
 import type { AcademicLevel } from "@/lib/generated/prisma/enums";
+import { classStatusOptions } from "./presentation";
 
-/** Keep teacher and student lists in the same stable school/program/lifecycle order. */
+/** Class browsing everywhere: latest year/term/level, then programs and subjects A–Z. */
 export const classListOrderBy = [
   { schoolYear: "desc" },
-  { academicTerm: { position: "asc" } },
+  { academicTerm: { position: "desc" } },
+  { yearLevel: "desc" },
   { program: { code: "asc" } },
   { program: { label: "asc" } },
   { programId: "asc" },
-  { yearLevel: "asc" },
-  { status: "asc" },
+  { academicTermId: "asc" },
   { subjectName: "asc" },
+  { status: "asc" },
   { sectionName: "asc" },
   { classCode: "asc" },
   { id: "asc" },
@@ -27,20 +31,25 @@ type ClassGroupRow = {
   termId?: string;
   termPosition?: number;
   programId: string | null;
+  programCode?: string | null;
   programLabel?: string | null;
   yearLevel: AcademicLevel;
 };
 
-const collator = new Intl.Collator("en", {
-  numeric: true,
-  sensitivity: "base",
-});
-const yearLevelOrder = (value: AcademicLevel) => {
-  const index = academicLevelOptions.findIndex(
-    (option) => option.value === value,
-  );
-  return index < 0 ? academicLevelOptions.length : index;
-};
+const yearLevelOrder = (value: AcademicLevel) => academicLevelOptions.findIndex((option) => option.value === value);
+
+export function compareClassYearLevels(left: AcademicLevel, right: AcademicLevel) {
+  return yearLevelOrder(right) - yearLevelOrder(left);
+}
+
+export function classFilterOptions(rows: readonly Pick<ClassGroupRow, "schoolYear" | "yearLevel">[]) {
+  const levels = new Set(rows.map((row) => row.yearLevel));
+  return {
+    schoolYears: [...new Set(rows.map((row) => row.schoolYear))].sort((a, b) => compareNaturalText(b, a)),
+    yearLevels: academicLevelOptions.filter((level) => levels.has(level.value))
+      .sort((a, b) => compareClassYearLevels(a.value, b.value)),
+  };
+}
 
 export const classTableGrouping = {
   key: (row: ClassGroupRow) =>
@@ -58,11 +67,52 @@ export const classTableGrouping = {
       formatAcademicLevel(row.yearLevel),
     ].join(" / "),
   compare: (left: ClassGroupRow, right: ClassGroupRow) =>
-    collator.compare(right.schoolYear, left.schoolYear) ||
-    (left.termPosition ?? 0) - (right.termPosition ?? 0) ||
-    collator.compare(left.term ?? "", right.term ?? "") ||
+    compareNaturalText(right.schoolYear, left.schoolYear) ||
+    termPosition(right) - termPosition(left) ||
+    (termPosition(left) < 0 && termPosition(right) < 0 ? compareNaturalText(right.term ?? "", left.term ?? "") : 0) ||
+    compareClassYearLevels(left.yearLevel, right.yearLevel) ||
     Number(left.programId === null) - Number(right.programId === null) ||
-    collator.compare(left.programLabel ?? "", right.programLabel ?? "") ||
-    collator.compare(left.programId ?? "", right.programId ?? "") ||
-    yearLevelOrder(left.yearLevel) - yearLevelOrder(right.yearLevel),
+    compareNaturalText(left.programCode ?? left.programLabel ?? "", right.programCode ?? right.programLabel ?? "") ||
+    compareNaturalText(left.programLabel ?? "", right.programLabel ?? "") ||
+    compareNaturalText(left.programId ?? "", right.programId ?? "") ||
+    compareNaturalText(right.term ?? "", left.term ?? "") ||
+    compareNaturalText(left.termId ?? "", right.termId ?? ""),
 };
+
+type ClassDetails = {
+  id: bigint | string;
+  classCode: string;
+  subjectName: string;
+  sectionName: string;
+  status?: string;
+};
+
+type ClassRecordOrder = ClassDetails & {
+  schoolYear: string;
+  academicTermId: bigint | string;
+  academicTerm: { name: string; position: number };
+  programId: bigint | string | null;
+  program?: { code?: string | null; label?: string | null } | null;
+  yearLevel: AcademicLevel;
+};
+const groupMetadata = (row: ClassRecordOrder): ClassGroupRow => ({
+  schoolYear: row.schoolYear, term: row.academicTerm.name,
+  termId: String(row.academicTermId), termPosition: row.academicTerm.position,
+  programId: row.programId === null ? null : String(row.programId),
+  programCode: row.program?.code, programLabel: row.program?.label, yearLevel: row.yearLevel,
+});
+const statusOrder = (value: string | undefined) => {
+  const index = classStatusOptions.findIndex((option) => option.value === value);
+  return index < 0 ? classStatusOptions.length : index;
+};
+
+/** The same comparator for Prisma rows, independent of database collation. */
+export function compareClassRecords(left: ClassRecordOrder, right: ClassRecordOrder) {
+  return classTableGrouping.compare(groupMetadata(left), groupMetadata(right)) || compareClassDetails(left, right);
+}
+
+export function compareClassDetails(left: ClassDetails, right: ClassDetails) {
+  return compareNaturalText(left.subjectName, right.subjectName) || statusOrder(left.status) - statusOrder(right.status) ||
+    compareNaturalText(left.sectionName, right.sectionName) || compareNaturalText(left.classCode, right.classCode) ||
+    compareNaturalText(String(left.id), String(right.id));
+}

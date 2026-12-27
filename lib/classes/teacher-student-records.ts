@@ -35,7 +35,9 @@ export async function getTeacherStudentRecords(classId: string, studentId: strin
   if (!student) return null;
   const number = student.studentNumber?.trim() || null;
   let classwork: ClassworkCatalogResult;
-  if (!number) {
+  if (assignedClass.status === "locked" || assignedClass.archives.length) {
+    classwork = { success: false, message: "Activity scores are not retained in the grade archive." };
+  } else if (!number) {
     classwork = { success: false, message: "This student does not have a student number. Ask the administrator to update their record." };
   } else if (!uniqueNumber(assignedClass, id, number)) {
     classwork = { success: false, message: "Multiple enrolled students share this student number. Ask the administrator to correct their records before viewing activities." };
@@ -49,7 +51,7 @@ export async function getTeacherStudentRecords(classId: string, studentId: strin
     if (!current) return null;
     const currentStudent = enrolledStudent(current, id);
     if (!currentStudent) return null;
-    if (calendarVersion(current.calendar)!==calendarVersion(assignedClass.calendar) || currentStudent.studentNumber?.trim() !== number || !uniqueNumber(current, id, number) ||
+    if (current.status === "locked" || current.archives.length || calendarVersion(current.calendar) !== calendarVersion(assignedClass.calendar) || currentStudent.studentNumber?.trim() !== number || !uniqueNumber(current, id, number) ||
       normalizeSpreadsheetUrl(current.spreadsheetUrl ?? "") !== normalizeSpreadsheetUrl(assignedClass.spreadsheetUrl)) {
       return studentRecords(current, currentStudent, { success: false, message: "The class or student record changed while activities were loading. Refresh to view current records." });
     }

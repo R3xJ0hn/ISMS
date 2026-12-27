@@ -1,35 +1,43 @@
 "use server";
 
 import {
-  submitAdmissionApplication as submitAdmissionApplicationFromServer,
-  verifyCurrentStudent as verifyCurrentStudentFromServer,
+  submitAdmissionApplication as submitAdmissionApplicationService,
+  verifyCurrentStudent as verifyCurrentStudentService,
 } from "@/lib/admission/applications";
 import {
-  getAdmissionBranches as getAdmissionBranchesFromServer,
-  getAdmissionProgramOptions as getAdmissionProgramOptionsFromServer,
+  getAdmissionBranches as getAdmissionBranchesService,
+  getAdmissionProgramOptions as getAdmissionProgramOptionsService,
+  getAdmissionLastSchools as getAdmissionLastSchoolsService,
 } from "@/lib/admission/catalog";
-import type { VerifyCurrentStudentInput } from "@/lib/types/admission";
-import { getAdmissionLastSchools as getAdmissionLastSchoolsFromServer } from "@/lib/admission/last-school-catalog";
+import {
+  checkAdmissionIdentity as checkAdmissionIdentityService,
+  recoverAdmissionRecord as recoverAdmissionRecordService,
+} from "@/lib/admission/recovery";
+
+export async function submitAdmissionApplication(form: Record<string, string>, consent: boolean) {
+  return submitAdmissionApplicationService(form, consent);
+}
+
+export async function verifyCurrentStudent(...args: Parameters<typeof verifyCurrentStudentService>) {
+  return verifyCurrentStudentService(...args);
+}
 
 export async function getAdmissionBranches() {
-  return getAdmissionBranchesFromServer();
+  return getAdmissionBranchesService();
 }
 
 export async function getAdmissionProgramOptions(branchId: string) {
-  return getAdmissionProgramOptionsFromServer(branchId);
+  return getAdmissionProgramOptionsService(branchId);
 }
 
 export async function getAdmissionLastSchools() {
-  return getAdmissionLastSchoolsFromServer();
+  return getAdmissionLastSchoolsService();
 }
 
-export async function verifyCurrentStudent(input: VerifyCurrentStudentInput) {
-  return verifyCurrentStudentFromServer(input);
+export async function checkAdmissionIdentity(...args: Parameters<typeof checkAdmissionIdentityService>) {
+  return checkAdmissionIdentityService(...args);
 }
 
-export async function submitAdmissionApplication(
-  form: Record<string, string>,
-  consent: boolean
-) {
-  return submitAdmissionApplicationFromServer(form, consent);
+export async function recoverAdmissionRecord(...args: Parameters<typeof recoverAdmissionRecordService>) {
+  return recoverAdmissionRecordService(...args);
 }
