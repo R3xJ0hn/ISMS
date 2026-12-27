@@ -8,9 +8,7 @@ import {
   ClipboardList,
   GraduationCap,
   History,
-  Info,
   LayoutDashboard,
-  Mail,
   PanelsTopLeft,
   Settings2,
   Users,
@@ -79,8 +77,6 @@ const adminGroups: SidebarLinkGroup[] = [
     title: "Website",
     items: [
       { title: "Site Settings", href: "/portal/site-settings", icon: Settings2, exact: true },
-      { title: "About Us", href: "/portal/site-settings/about", icon: Info },
-      { title: "Contact", href: "/portal/site-settings/contact", icon: Mail },
     ],
   },
 ];

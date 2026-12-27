@@ -171,9 +171,9 @@ export default function Branches() {
     <section className="w-full bg-background">
       <div className="mx-auto max-w-7xl px-4 py-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-3xl font-semibold tracking-tight text-neutral-900">
+          <h2 className="text-3xl font-semibold tracking-tight text-neutral-900">
             School Branches
-          </h1>
+          </h2>
           <Link href="/branches" className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
             View all branches <ArrowUpRight size={16} aria-hidden="true" />
           </Link>

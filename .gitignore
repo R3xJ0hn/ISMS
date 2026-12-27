@@ -26,6 +26,7 @@
 /build
 
 # misc
+/private/fonts/
 .DS_Store
 *.pem
 /data/admission-submissions.jsonl

@@ -1,15 +1,16 @@
 "use client";
 
-import Link from "next/link";
 import { useActionState, useState, type ChangeEvent } from "react";
 import { ExternalLink, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { usePortalFormFeedback } from "@/components/portal/toasts";
+import { useActionToast, usePreservedFormDraft } from "@/components/portal/toasts";
+import { ProfileImageField } from "@/components/portal/profile-image-field";
+import { schoolBrand } from "@/lib/public/site";
 import type { PublicSiteSettings } from "@/lib/site-settings/defaults";
 import type { SiteSettingsFormState } from "@/lib/site-settings/validation";
 import { cn } from "@/lib/utils";
-import { saveAboutSettingsAction, saveContactSettingsAction } from "./actions";
+import { saveAboutSettingsAction, saveBrandingSettingsAction, saveContactSettingsAction } from "./actions";
 
 type Field = {
   name: keyof PublicSiteSettings;
@@ -20,6 +21,13 @@ type Field = {
   help?: string;
   type?: "email" | "tel" | "url";
 };
+
+const brandingFields: Field[] = [
+  { name: "schoolName", label: "School name", required: true, wide: true,
+    help: "Use the official spelling and capitalization. This name also appears in page titles and search previews." },
+  { name: "schoolSubtitle", label: "Header subtitle (optional)", wide: true,
+    help: "Add a campus name or tagline below the school name. Leave blank to hide it." },
+];
 
 const aboutFields: Field[] = [
   { name: "aboutTitle", label: "Page title", required: true, wide: true },
@@ -44,17 +52,23 @@ const contactSections: Array<{ title: string; fields: Field[] }> = [
 ];
 
 const initialState: SiteSettingsFormState = { success: false, message: "" };
+const forms = {
+  branding: { action: saveBrandingSettingsAction, href: "/", sections: [{ title: "School identity", fields: brandingFields }] },
+  about: { action: saveAboutSettingsAction, href: "/about", sections: [{ title: "About Us content", fields: aboutFields }] },
+  contact: { action: saveContactSettingsAction, href: "/contact", sections: contactSections },
+};
 
 export function SiteSettingsForm({ section, settings }: {
-  section: "about" | "contact";
+  section: keyof typeof forms;
   settings: PublicSiteSettings;
 }) {
   const [values, setValues] = useState(settings);
-  const [state, formAction, pending] = useActionState(
-    section === "about" ? saveAboutSettingsAction : saveContactSettingsAction,
-    initialState
-  );
-  const formRef = usePortalFormFeedback(state, { returnTo: "/portal/site-settings" });
+  const preview = schoolBrand({ ...values, logoUrl: "" });
+  const [validImage, setValidImage] = useState(true);
+  const { sections, action, href } = forms[section];
+  const [state, formAction, pending] = useActionState(action, initialState);
+  useActionToast(state);
+  const formRef = usePreservedFormDraft();
 
   function changeField(event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) {
     const { name, value } = event.target;
@@ -90,32 +104,30 @@ export function SiteSettingsForm({ section, settings }: {
     );
   }
 
-  const sections = section === "about"
-    ? [{ title: "About Us content", fields: aboutFields }]
-    : contactSections;
-
   return (
-    <form ref={formRef} action={formAction} aria-busy={pending} className="w-full max-w-5xl space-y-6">
+    <form aria-labelledby={`${section}-heading`} ref={formRef} action={formAction} aria-busy={pending}
+      className="space-y-4">
       {sections.map(({ title, fields }) => (
-        <fieldset key={title} disabled={pending || state.success}
+        <fieldset key={title} disabled={pending}
           className="min-w-0 rounded-lg border border-border bg-card p-4 shadow-sm sm:p-6">
           <legend className="px-2 text-base font-semibold">{title}</legend>
           <div className="grid min-w-0 gap-5 md:grid-cols-2">{fields.map(renderField)}</div>
         </fieldset>
       ))}
-      <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 border-t border-border bg-background/95 py-4 backdrop-blur">
-        <a href={section === "about" ? "/about" : "/contact"} target="_blank" rel="noopener noreferrer"
+      {section === "branding" && (
+        <ProfileImageField key={settings.logoUrl} schoolLogo imageUrl={settings.logoUrl}
+          displayName={values.schoolName.trim() ? preview.fullName : ""} schoolSubtitle={preview.schoolSubtitle}
+          fallbackLogo={preview.logoUrl}
+          disabled={pending} onValidityChange={setValidImage} error={state.fieldErrors?.logoUrl} />
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <a href={href} target="_blank" rel="noopener noreferrer"
           className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
           <ExternalLink size={16} aria-hidden="true" /> View public page
         </a>
-        <div className="flex w-full gap-2 sm:w-auto">
-          <Button asChild type="button" variant="outline" className="min-h-12 flex-1 sm:flex-none">
-            <Link href="/portal/site-settings">Back</Link>
-          </Button>
-          <Button type="submit" disabled={pending || state.success} className="min-h-12 flex-1 sm:flex-none">
-            <Save size={16} aria-hidden="true" />{pending ? "Saving..." : "Save changes"}
-          </Button>
-        </div>
+        <Button type="submit" disabled={pending || !validImage} className="min-h-11">
+          <Save size={16} aria-hidden="true" />{pending ? "Saving..." : "Save changes"}
+        </Button>
       </div>
     </form>
   );

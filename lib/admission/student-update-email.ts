@@ -29,7 +29,7 @@ export function buildStudentUpdateEmail(studentName: string, updateUrl: string) 
   const htmlUpdateUrl = escapeHtml(safeUpdateUrl);
 
   return {
-    subject: "Update your DCSA student information",
+    subject: "Update your student information",
     html: `
       <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #111827;">
         <p>Hello ${htmlStudentName},</p>

@@ -1,17 +1,16 @@
 import { PublicPageHeader } from "@/components/public/page-header";
-import type { Metadata } from "next";
+import { publicMetadata } from "@/lib/public/metadata";
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
 import { ArrowRight, ArrowUpRight, Clock, Facebook, Globe, Mail, MapPin, Phone } from "lucide-react";
 
 import { safeEmailHref, safePhoneHref } from "@/lib/public/contact-links";
-import { getPublicSiteSettings } from "@/lib/site-settings/service";
+import { getPublicSiteSettings, getSchoolBrand } from "@/lib/site-settings/service";
 import { safeExternalUrl } from "@/lib/site-settings/validation";
 
-export const metadata: Metadata = {
-  title: "Contact Us | Datamex College of Saint Adeline",
-  description: "Contact Datamex College of Saint Adeline for admissions and campus inquiries.",
-};
+export async function generateMetadata() {
+  return publicMetadata(await getSchoolBrand(), "/contact");
+}
 
 export const dynamic = "force-dynamic";
 

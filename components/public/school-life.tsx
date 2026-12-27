@@ -98,7 +98,7 @@ const lifeCards: LifeCard[] = [
 const clamp = (n: number, min: number, max: number) =>
   Math.max(min, Math.min(max, n));
 
-export default function SchoolLife() {
+export default function SchoolLife({ schoolName }: { schoolName: string }) {
   const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const autoScroll = React.useMemo(() => {
     if (reducedMotion) {
@@ -187,7 +187,7 @@ export default function SchoolLife() {
         <h3 className="mt-4 text-balance text-3xl font-extrabold tracking-tight text-foreground sm:text-4xl">
           Where Futures Begin at{" "}
           <span className="relative inline-block">
-            <span className="relative text-primary">DATAMEX</span>
+            <span className="relative text-primary">{schoolName.toUpperCase()}</span>
           </span>
         </h3>
         <p className="mx-auto mt-3 max-w-3xl text-pretty text-sm leading-relaxed text-muted-foreground sm:text-base">
@@ -268,9 +268,9 @@ export default function SchoolLife() {
             style={{ top: `calc(${stickyTop} + 50px)` }}
           >
             <div className="mx-auto max-w-3xl rounded-2xl bg-white/12 px-6 py-5 text-center backdrop-blur-2xl ring-1 ring-white/25 shadow-[0_10px_30px_rgba(0,0,0,0.18)]">
-              <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl text-white">
-                LIFE AT <span className="text-secondary">DATAMEX</span>
-              </h1>
+              <h2 className="text-3xl font-extrabold tracking-tight sm:text-4xl text-white">
+                LIFE AT <span className="text-secondary">{schoolName.toUpperCase()}</span>
+              </h2>
 
               <p className="mt-2 text-sm sm:text-base text-white/85">
                 Experiences, spaces, and moments that shape student

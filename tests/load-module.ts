@@ -38,7 +38,7 @@ export function loadAppsScript() {
   type RecordResult = { student_num: string; grades: { Label: string; Value: unknown }[] };
   type Periods = { periods: { period: string }[] };
   return runInNewContext(script + "\n({ getStudentRecord, getClassReport, getAllClassworks })", {}, { filename: "app-script.js" }) as {
-    getStudentRecord(book: unknown, input: unknown, settings: unknown, number: string, calendar: unknown): RecordResult & Periods;
+    getStudentRecord(book: unknown, input: unknown, settings: unknown, number: string, calendar: unknown, gradesOnly?: boolean): RecordResult & Periods;
     getClassReport(book: unknown, input: unknown, calendar: unknown): { students: RecordResult[] };
     getAllClassworks(book: unknown, input: unknown, settings: unknown, calendar: unknown): Periods;
   };

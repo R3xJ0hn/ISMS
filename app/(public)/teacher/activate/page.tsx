@@ -4,7 +4,7 @@ import { getTeacherActivationRecord } from "@/lib/teachers/activation";
 import { AccountPasswordForm } from "@/components/auth/password-setup-form";
 
 export const metadata: Metadata = {
-  title: "Activate Teacher Account | MyDCSAePortal",
+  title: "Activate Teacher Account",
   description: "Verify your email and choose a password for your teacher account.",
   robots: { index: false, follow: false },
   referrer: "no-referrer",

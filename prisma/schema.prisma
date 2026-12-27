@@ -112,6 +112,9 @@ enum EmployeeRole {
 
 model SiteSetting {
   id                 Int      @id @default(1)
+  schoolName         String   @default("") @map("school_name") @db.Text
+  schoolSubtitle     String   @default("") @map("school_subtitle") @db.Text
+  logoUrl            String   @default("") @map("logo_url") @db.Text
   aboutTitle         String   @map("about_title") @db.Text
   aboutIntro         String   @map("about_intro") @db.Text
   mission            String   @default("") @db.Text

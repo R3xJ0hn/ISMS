@@ -9,6 +9,9 @@ export type SiteSettingsFormState = {
 };
 
 export const siteSettingsLimits = {
+  schoolName: 120,
+  schoolSubtitle: 120,
+  logoUrl: 2048,
   aboutTitle: 200,
   aboutIntro: 10000,
   mission: 10000,
@@ -56,6 +59,16 @@ function validateText(
 
 function failure(fieldErrors: NonNullable<SiteSettingsFormState["fieldErrors"]>) {
   return { success: false as const, message: "Check the highlighted fields.", fieldErrors };
+}
+
+export function parseBrandingSettings(formData: FormData) {
+  // Respect the school's official capitalization and acronyms.
+  const data = {
+    schoolName: sanitizeInputText(readFormValue(formData, "schoolName")),
+    ...(formData.has("schoolSubtitle") && { schoolSubtitle: sanitizeInputText(readFormValue(formData, "schoolSubtitle")) }),
+  };
+  const fieldErrors = validateText(data, ["schoolName"]);
+  return Object.keys(fieldErrors).length ? failure(fieldErrors) : { success: true as const, data };
 }
 
 export function parseAboutSettings(formData: FormData) {

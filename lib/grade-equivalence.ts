@@ -46,6 +46,14 @@ function isIncomplete(value: string | null | undefined): boolean {
   return typeof value === "string" && /^(?:inc\.?|incomplete)$/i.test(value.trim());
 }
 
+/** Format a recorded equivalent without calculating a new value from the average. */
+export function normalizeEquivalent(raw: string | null) {
+  const value = raw?.trim() ?? "";
+  if (isIncomplete(value)) return "INC";
+  if (!/^\d+(?:\.\d+)?$/.test(value)) return null;
+  return GRADE_SCALE.find(entry => Number(entry.equivalent) === Number(value))?.equivalent ?? null;
+}
+
 /** Resolve only the explicit average and whole-value incomplete markers supplied by the sheet. */
 export function getGradeEquivalent(
   value: string | null,

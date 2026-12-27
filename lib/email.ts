@@ -1,3 +1,4 @@
+import { getSchoolBrand } from "@/lib/site-settings/service";
 import nodemailer from "nodemailer";
 import { Resend } from "resend";
 
@@ -54,14 +55,16 @@ function getSmtpTransporter() {
 }
 
 export async function sendEmail(message: EmailMessage, failureMessage = "Failed to send the email.") {
+  const { schoolName } = await getSchoolBrand();
+  const email = { from: getFromEmail(), ...message, subject: `${schoolName} | ${message.subject}` };
   if (shouldUseSmtp()) {
     const transporter = getSmtpTransporter();
-    await transporter.sendMail({ from: getFromEmail(), ...message });
+    await transporter.sendMail(email);
     return;
   }
 
   const resend = getResendClient();
-  const { error } = await resend.emails.send({ from: getFromEmail(), ...message });
+  const { error } = await resend.emails.send(email);
 
   if (error) {
     throw new Error(error.message || failureMessage);

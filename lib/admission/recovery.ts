@@ -161,7 +161,7 @@ function passwordSetupEmail(student: RecoveryStudent, setupUrl: string) {
     "Invalid student password setup URL.",
   ).toString();
   return {
-    subject: "Create your ISMS student password",
+    subject: "Create your student password",
     html: `<div style="font-family:Arial,sans-serif;line-height:1.6;color:#111827"><p>Hello ${escapeHtml(name)},</p>
       <p>Your student record is already saved with the school. Use the link below to verify your email and choose your portal password.</p>
       <p><a href="${escapeHtml(url)}" style="display:inline-block;background:#0f766e;color:white;padding:12px 18px;border-radius:8px;text-decoration:none">Create your password</a></p>

@@ -3,6 +3,7 @@
 import { ChevronDown, Download, FileSpreadsheet } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { useRef, useState } from "react";
+import { useClassroomTheme } from "./classroom-theme";
 import { usePortalToast } from "@/components/portal/toasts";
 import { Button } from "@/components/ui/button";
 import type { ClassGradeExportDetails, ClassGradeExportStudent } from "@/lib/classes/grade-export";
@@ -11,6 +12,7 @@ export function ExportGrades({ students, exportDetails }: {
   students: ClassGradeExportStudent[];
   exportDetails: ClassGradeExportDetails;
 }) {
+  const theme = useClassroomTheme();
   const notify = usePortalToast();
   const exportingRef = useRef(false);
   const [exporting, setExporting] = useState(false);
@@ -49,13 +51,13 @@ export function ExportGrades({ students, exportDetails }: {
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content align="end" sideOffset={6}
-          className="z-[80] max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-card p-1 text-card-foreground shadow-lg">
+          className={`${theme} z-[80] max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-lg`}>
           <DropdownMenu.Label className="px-3 py-2 text-xs text-muted-foreground">
             All enrolled students ({students.length})
           </DropdownMenu.Label>
           <DropdownMenu.Item onSelect={exportExcel} disabled={exporting}
             className="flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-sm outline-none focus:bg-muted">
-            <FileSpreadsheet aria-hidden="true" className="size-4 text-emerald-700" />
+            <FileSpreadsheet aria-hidden="true" className="size-4 text-emerald-700 dark:text-emerald-300" />
             Excel (.xlsx)
           </DropdownMenu.Item>
         </DropdownMenu.Content>

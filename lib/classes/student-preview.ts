@@ -1,4 +1,4 @@
-import { currentArchive, archiveLabel } from "./archived-grades";
+import { currentArchive, archiveLabel, studentGradeStatus } from "./archived-grades";
 import { academicSelection } from "@/lib/academics/calendar";
 import type { Prisma } from "@/lib/generated/prisma/client";
 import { formatStudentName } from "@/lib/utils";
@@ -76,7 +76,7 @@ export const classSummarySelection = {
 } as const satisfies Prisma.ClassSelect;
 
 /** Only expose display fields here. Class cards never receive the spreadsheet URL. */
-export function classSummary(row: Prisma.ClassGetPayload<{ select: typeof classSummarySelection }>) {
+export function classSummary(row: Prisma.ClassGetPayload<{ select: typeof classSummarySelection }>, viewer: "student" | "staff" = "staff") {
   return {
     id: String(row.id),
     classCode: row.classCode,
@@ -92,17 +92,20 @@ export function classSummary(row: Prisma.ClassGetPayload<{ select: typeof classS
     yearLevel: row.yearLevel,
     subjectName: row.subjectName,
     branchTitle: row.branch?.title ?? null,
-    archiveLabel: archiveLabel(row),
-    archiveVersion: row.archives[0]?.version ?? 0,
+    archiveLabel: viewer === "student" ? studentGradeStatus(row) : archiveLabel(row),
+    ...(viewer === "staff" ? { archiveVersion: row.archives[0]?.version ?? 0 } : {}),
     spreadsheetLinked: Boolean(row.spreadsheetUrl),
   };
 }
 
 export const classListSelection = { ...classSummarySelection, ...classStudentPreviewSelection };
 
-export function classListItem(row: Prisma.ClassGetPayload<{ select: typeof classListSelection }>) {
+export function classListItem(row: Prisma.ClassGetPayload<{ select: typeof classListSelection }>, viewer: "student" | "staff" = "staff") {
+  const summary = classSummary(row, viewer);
   return {
-    ...classSummary(row),
+    ...summary,
+    // Live class cards show the connection state instead of repeating the class status.
+    archiveLabel: row.status === "locked" || row.archives.length ? summary.archiveLabel : null,
     studentPreviews: serializeClassStudentPreviews(row.students),
     studentCount: row._count.students,
   };

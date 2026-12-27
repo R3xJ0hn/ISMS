@@ -1,20 +1,19 @@
 import { PublicPageHeader } from "@/components/public/page-header";
-import type { Metadata } from "next";
+import { getSchoolBrand } from "@/lib/site-settings/service";
+import { publicMetadata } from "@/lib/public/metadata";
 import Link from "next/link";
 import { ArrowRight, GraduationCap } from "lucide-react";
 
 import { getProgramGroups } from "@/lib/public/programs";
 
-export const metadata: Metadata = {
-  title: "Programs | Datamex College of Saint Adeline",
-  description:
-    "Explore college courses and senior high school academic and TVL tracks at Datamex College of Saint Adeline.",
-};
+export async function generateMetadata() {
+  return publicMetadata(await getSchoolBrand(), "/programs");
+}
 
 export const dynamic = "force-dynamic";
 
 export default async function ProgramsPage() {
-  const programGroups = await getProgramGroups();
+  const [programGroups, { fullName }] = await Promise.all([getProgramGroups(), getSchoolBrand()]);
   const firstSeniorHighGroup = programGroups.find((group) => group.educationLevel === "Senior High School");
 
   return (
@@ -22,7 +21,7 @@ export default async function ProgramsPage() {
       <PublicPageHeader label="Your path to success starts here" title="Find the program for your future">
         <p className="mt-5 max-w-2xl text-base leading-7 text-white/85 sm:text-lg">
           Explore our college courses and senior high school tracks, and take
-          the next step in your education at Datamex College of Saint Adeline.
+          the next step in your education at {fullName}.
         </p>
         <div className="mt-8 flex flex-wrap gap-3">
           <a

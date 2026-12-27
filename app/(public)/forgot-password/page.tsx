@@ -3,7 +3,7 @@ import { AccountCard } from "@/components/auth/account-card";
 import { ForgotPasswordForm } from "./forgot-password-form";
 
 export const metadata: Metadata = {
-  title: "Forgot Password | MyDCSAePortal",
+  title: "Forgot Password",
   description: "Request a password reset email for your portal account.",
   robots: { index: false, follow: false },
   referrer: "no-referrer",

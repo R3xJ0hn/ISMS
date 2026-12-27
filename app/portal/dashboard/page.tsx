@@ -10,7 +10,7 @@ import { formatDateTime, getInitials } from "@/lib/utils";
 import { ClassReviewReport } from "./class-review-report";
 import { AdmissionUpdateNotifications } from "./admission-update-notifications";
 
-export const metadata = { title: "Dashboard | ISMS" };
+export const metadata = { title: "Dashboard" };
 
 const statusAppearance = {
   [ApplicationStatus.draft]: { badge: "bg-slate-100 text-slate-600", chart: "#b9c1d0" },

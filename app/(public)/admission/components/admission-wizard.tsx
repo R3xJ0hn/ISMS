@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import type { SchoolBrand } from "@/lib/public/site";
 import type { Step } from "./config";
 import ApplicantStep from "./applicant-step";
 import { DetailsStep } from "./form-sections";
@@ -105,7 +106,7 @@ async function submitAdmission(form: AdmissionFormValues, consent: boolean) {
   } satisfies AdmissionConfirmation & { existingRecord: false };
 }
 
-export default function AdmissionWizard() {
+export default function AdmissionWizard({ brand }: { brand: SchoolBrand }) {
   const [state, dispatch] = React.useReducer(
     wizardReducer,
     undefined,
@@ -492,7 +493,7 @@ export default function AdmissionWizard() {
   function renderStep() {
     switch (currentStep.id) {
       case "applicant":
-        return <ApplicantStep form={form} onChange={updateField} />;
+        return <ApplicantStep brand={brand} form={form} onChange={updateField} />;
       case "program":
         return <ProgramStep form={form} onChange={updateField} />;
       case "student":
@@ -557,6 +558,7 @@ export default function AdmissionWizard() {
         return (
           <CurrentStudentStep
             ref={currentStudentStepRef}
+            schoolName={brand.abbreviation}
             form={form}
             onChange={updateField}
             onVerified={handleCurrentStudentVerified}

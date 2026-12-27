@@ -21,7 +21,7 @@ export function parseProfileImageInput(formData: FormData):
   const images = formData.getAll("image");
   const removals = formData.getAll("removeImage");
   if (images.length > 1 || removals.length > 1 || removals.some((value) => value !== "true")) {
-    return failure("Choose one profile photo or remove the existing photo.");
+    return failure("Choose one image or remove the existing image.");
   }
   const image = images[0];
   if (image !== undefined && !(image instanceof File)) return failure("Choose an image file.");
@@ -29,7 +29,7 @@ export function parseProfileImageInput(formData: FormData):
   // No content means no replacement, regardless of its transported filename.
   const file = image instanceof File && image.size > 0 ? image : undefined;
   const remove = removals.length === 1;
-  if (file && remove) return failure("Choose a new photo or remove the current photo, then save.");
+  if (file && remove) return failure("Choose a new image or remove the current image, then save.");
   if (file) {
     const error = validateUserImageFile(file);
     if (error) return failure(error);

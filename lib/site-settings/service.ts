@@ -1,11 +1,17 @@
 import { cache } from "react";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
+import { CloudinaryUploadError, deleteSchoolLogo, uploadSchoolLogo } from "@/lib/cloudinary";
 import { prisma } from "@/lib/prisma";
-import { DEFAULT_SITE_SETTINGS, type PublicSiteSettings } from "./defaults";
-import { parseAboutSettings, parseContactSettings, safeExternalUrl, type SiteSettingsFormState } from "./validation";
+import { schoolBrand } from "@/lib/public/site";
+import { parseProfileImageInput } from "@/lib/users/profile-image";
+import { DEFAULT_SITE_SETTINGS, resolveSiteSettings, UNAVAILABLE_SITE_SETTINGS, type PublicSiteSettings } from "./defaults";
+import { parseAboutSettings, parseBrandingSettings, parseContactSettings, safeExternalUrl, type SiteSettingsFormState } from "./validation";
 
 const publicSettingsSelect = {
+  schoolName: true,
+  schoolSubtitle: true,
+  logoUrl: true,
   aboutTitle: true,
   aboutIntro: true,
   mission: true,
@@ -20,24 +26,26 @@ const publicSettingsSelect = {
   officialWebsiteUrl: true,
 } as const;
 
-async function readSettings(): Promise<PublicSiteSettings> {
+const readSettings = cache(async (): Promise<PublicSiteSettings> => {
   const settings = await prisma.siteSetting.findUnique({ where: { id: 1 }, select: publicSettingsSelect });
   if (!settings) return { ...DEFAULT_SITE_SETTINGS };
-  return {
+  const logoUrl = safeExternalUrl(settings.logoUrl);
+  return resolveSiteSettings({
     ...settings,
+    logoUrl: logoUrl.startsWith("https://res.cloudinary.com/") ? logoUrl : "",
     mapUrl: safeExternalUrl(settings.mapUrl),
     facebookUrl: safeExternalUrl(settings.facebookUrl),
     officialWebsiteUrl: safeExternalUrl(settings.officialWebsiteUrl),
-  };
-}
+  });
+});
 
 /** Public fields only, deduplicated within a request without persisting stale settings. */
 export const getPublicSiteSettings = cache(async (): Promise<PublicSiteSettings> => {
   try {
     return await readSettings();
   } catch {
-    console.error("Unable to load public site settings. Showing the existing site information.");
-    return { ...DEFAULT_SITE_SETTINGS };
+    console.error("Unable to load public site settings.");
+    return { ...UNAVAILABLE_SITE_SETTINGS };
   }
 });
 
@@ -46,12 +54,14 @@ export async function getSiteSettings(): Promise<PublicSiteSettings> {
   return readSettings();
 }
 
-function refreshSiteSettings(section: "about" | "contact") {
-  revalidatePath("/", "layout");
-  for (const path of ["/about", "/contact", "/portal/site-settings", `/portal/site-settings/${section}`]) revalidatePath(path);
+export async function getSchoolBrand() {
+  return schoolBrand(await getPublicSiteSettings());
 }
 
-async function saveSettings(data: Partial<PublicSiteSettings>, section: "about" | "contact"): Promise<SiteSettingsFormState> {
+const sectionLabels = { branding: "School branding", about: "About Us", contact: "Contact" };
+type Section = keyof typeof sectionLabels;
+
+async function saveSettings(data: Partial<PublicSiteSettings>, section: Section): Promise<SiteSettingsFormState> {
   try {
     // A single partial upsert preserves the other section, including concurrent edits.
     await prisma.siteSetting.upsert({
@@ -63,8 +73,36 @@ async function saveSettings(data: Partial<PublicSiteSettings>, section: "about" 
     console.error("Unable to save site settings.");
     return { success: false, message: "Unable to save site settings. Please try again." };
   }
-  refreshSiteSettings(section);
-  return { success: true, message: section === "about" ? "About Us settings updated successfully." : "Contact settings updated successfully." };
+  revalidatePath("/", "layout");
+  return { success: true, message: `${sectionLabels[section]} settings updated successfully.` };
+}
+
+export async function updateBrandingSettings(formData: FormData): Promise<SiteSettingsFormState> {
+  await requireAdmin();
+  const parsed = parseBrandingSettings(formData);
+  if (!parsed.success) return parsed;
+  const image = parseProfileImageInput(formData);
+  if (!image.success) return { success: false, message: image.message, fieldErrors: { logoUrl: image.message } };
+  if (!image.file) {
+    return saveSettings({ ...parsed.data, ...(image.remove && { logoUrl: "" }) }, "branding");
+  }
+
+  let upload;
+  try {
+    upload = await uploadSchoolLogo(image.file);
+  } catch (error) {
+    const message = error instanceof CloudinaryUploadError ? error.message : "Unable to upload the school logo. Please try again.";
+    return { success: false, message, fieldErrors: { logoUrl: message } };
+  }
+  const saved = await saveSettings({ ...parsed.data, logoUrl: upload.secureUrl }, "branding");
+  if (!saved.success) {
+    // A database timeout may hide a committed update. Only roll back a confirmed unused upload.
+    try {
+      const used = await prisma.siteSetting.findFirst({ where: { logoUrl: upload.secureUrl }, select: { id: true } });
+      if (!used) await deleteSchoolLogo(upload.publicId);
+    } catch { /* Keep the logo if its use is uncertain. */ }
+  }
+  return saved;
 }
 
 export async function updateAboutSettings(formData: FormData): Promise<SiteSettingsFormState> {

@@ -3,7 +3,7 @@
  * STUDENT GRADES GOOGLE SHEETS API
  *
  * Supported actions:
- * 1. student
+ * 1. student (optional gradesOnly skips activity worksheets)
  * 2. all_students
  * 3. all_classworks
  * 4. class_roster (INPUT identities only; REPORT is not required)
@@ -663,7 +663,8 @@ function getStudentRecord(
   input,
   settings,
   studentNum,
-  calendar
+  calendar,
+  gradesOnly = false
 ) {
   const students = getStudents(input);
   const index = buildStudentIndex(students);
@@ -696,7 +697,7 @@ function getStudentRecord(
     throw studentRequestError("STUDENT_REPORT_NOT_FOUND");
   }
 
-  const periods = readClassworkPeriods(book, input, settings, calendar, student.student_name);
+  const periods = gradesOnly ? [] : readClassworkPeriods(book, input, settings, calendar, student.student_name);
 
   return {
     student_num: student.student_num,
@@ -805,7 +806,8 @@ function doPost(e) {
           input,
           settings,
           clean(body.studentNum),
-          calendar
+          calendar,
+          body.gradesOnly === true
         );
         break;
     }

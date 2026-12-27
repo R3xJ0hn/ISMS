@@ -1,24 +1,24 @@
 import { PublicPageHeader } from "@/components/public/page-header";
-import type { Metadata } from "next";
+import { getSchoolBrand } from "@/lib/site-settings/service";
+import { publicMetadata } from "@/lib/public/metadata";
 import Link from "next/link";
 import { ArrowRight, MapPin } from "lucide-react";
 
 import { BranchCard } from "@/components/public/school-branches";
 import { getAdmissionBranches } from "@/lib/admission/catalog";
 
-export const metadata: Metadata = {
-  title: "Branches | Datamex College of Saint Adeline",
-  description: "Find Datamex College of Saint Adeline branches, campus locations, and contact details.",
-};
+export async function generateMetadata() {
+  return publicMetadata(await getSchoolBrand(), "/branches");
+}
 
 export const dynamic = "force-dynamic";
 
 export default async function BranchesPage() {
-  const { branches, error } = await getAdmissionBranches();
+  const [{ branches, error }, brand] = await Promise.all([getAdmissionBranches(), getSchoolBrand()]);
 
   return (
     <>
-      <PublicPageHeader label="Our school branches" title="Find your Datamex branch">
+      <PublicPageHeader label="Our school branches" title={`Find your ${brand.shortName} branch`}>
         <p className="mt-5 max-w-2xl text-base leading-7 text-white/85 sm:text-lg">Explore our campuses, find their locations, and contact your preferred branch about admissions.</p>
         <div className="mt-8 flex flex-wrap gap-3">
           <a href="#branch-directory" className="inline-flex items-center gap-2 rounded-lg bg-accent px-5 py-3 text-sm font-semibold text-accent-foreground transition hover:bg-accent/90 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"><MapPin size={18} aria-hidden="true" />Browse branches</a>

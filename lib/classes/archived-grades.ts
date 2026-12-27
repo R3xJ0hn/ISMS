@@ -82,3 +82,10 @@ export function archiveLabel(row: {status: string; archives: {source: string; ve
   if (row.status !== "locked") return "Under correction";
   return (archive.source === "excel" ? "Excel archive" : "Archived grades") + " · v" + archive.version;
 }
+
+/** Students need the release status without the import source or version. */
+export function studentGradeStatus(row: { status: string; archives: readonly unknown[] }) {
+  if (row.status === "locked") return row.archives.length ? "Grades published" : "Grades pending";
+  if (row.archives.length) return "Under correction";
+  return row.status === "ongoing" ? "In progress" : "Provisional";
+}

@@ -1,388 +1,157 @@
+import { Suspense } from "react";
 import Link from "next/link";
-import {
-  ChevronDown,
-  ChevronRight,
-  EyeOff,
-  MessageSquareText,
-} from "lucide-react";
-import { getVisiblePeriodGrades } from "@/lib/classes/period-visibility";
-import type { StudentClassGrade } from "@/lib/classes/student-grades";
+import { ArrowUpRight, ChevronDown, CircleAlert, EyeOff, LoaderCircle, MessageSquareText, UserRound } from "lucide-react";
+import { StudentGradeBadge } from "@/components/classroom/student-grade-summary";
+import type { StudentClassGrade, StudentGradeRow } from "@/lib/classes/student-grades";
 
-function averageValue(grade: StudentClassGrade) {
-  return grade.calendar.periods.length > 0 &&
-    Object.values(grade.periodVisibility).every(Boolean)
-    ? (grade.average ?? "-")
-    : "Hidden";
+async function LoadedGradeBadge({ result }: Pick<StudentGradeRow, "result">) {
+  const grade = await result;
+  return grade && <StudentGradeBadge status={grade.gradeStatus} />;
 }
 
-function GradeSubject({
-  grade,
-  mobile = false,
-}: {
-  grade: StudentClassGrade;
-  mobile?: boolean;
-}) {
+function Subject({ row }: { row: StudentGradeRow }) {
+  const units = row.units && `${row.units} ${Number(row.units) === 1 ? "unit" : "units"}`;
   return (
     <div className="min-w-0">
       <Link
-        href={`/portal/classroom/${grade.classId}?tab=grades`}
-        className="group -mx-2 -my-1.5 flex min-w-0 items-center gap-3 rounded-xl border border-transparent px-2 py-1.5 text-foreground transition-colors hover:border-border/70 hover:bg-muted/60 focus-visible:border-border focus-visible:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 motion-reduce:transition-none"
-        aria-label={`View grades for ${grade.subject}, ${grade.classCode}`}
+        href={`/portal/classroom/${row.classId}?tab=grades`}
+        prefetch={false}
+        aria-label={`View grades for ${row.subject}, ${row.classCode}`}
+        className="group flex w-fit max-w-full items-start gap-1.5 rounded text-violet-800 hover:text-violet-600 dark:text-violet-300 dark:hover:text-violet-200 focus-visible:outline-2 focus-visible:outline-violet-500"
       >
-        <div className="min-w-0 flex-1">
-          <h3
-            className={`wrap-anywhere font-semibold text-violet-800 dark:text-violet-300 ${mobile ? "text-base leading-6" : "text-[15px] leading-6"}`}
-          >
-            {grade.subject}
-          </h3>
-          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-            {!mobile && (
-              <>
-                <span className="font-medium text-foreground">
-                  {grade.code ?? "No subject code"}
-                </span>
-                <span>
-                  {grade.units == null
-                    ? "Units not set"
-                    : `${grade.units} ${grade.units === "1" ? "unit" : "units"}`}
-                </span>
-              </>
-            )}
-            <span className="rounded-md border border-border/60 bg-muted/40 px-1.5 py-0.5 font-medium tabular-nums">
-              {grade.classCode}
-            </span>
-            <span className="min-w-0 wrap-anywhere">{grade.sectionName}</span>
-            {grade.archiveLabel && <span>{grade.archiveLabel}</span>}
-          </div>
-        </div>
-        <span
-          aria-hidden="true"
-          className={
-            mobile
-              ? "flex size-7 shrink-0 items-center justify-center rounded-lg bg-muted/60 text-muted-foreground transition-colors group-hover:bg-background group-hover:text-foreground group-focus-visible:bg-background group-focus-visible:text-foreground motion-reduce:transition-none"
-              : "shrink-0 text-violet-400 transition-colors group-hover:text-violet-700"
-          }
-        >
-          <ChevronRight className="size-4 transition-transform group-hover:translate-x-0.5 group-focus-visible:translate-x-0.5 motion-reduce:transform-none motion-reduce:transition-none" />
-        </span>
+        <h3 className="text-sm leading-5 font-semibold wrap-anywhere">{row.subject}</h3>
+        <ArrowUpRight aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-violet-400 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
       </Link>
-      {!mobile && (
-        <p className="mt-2 wrap-anywhere text-xs leading-5 text-muted-foreground">
-          <span className="text-muted-foreground/80">Instructor </span>
-          {grade.instructorName || "Not assigned"}
+      <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
+        <span className="rounded bg-muted px-1.5 font-medium text-foreground">{row.classCode}</span>
+        <span className="wrap-anywhere">{[row.code, row.sectionName, units].filter(Boolean).join(" · ")}</span>
+      </div>
+      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+        <p className="flex min-w-0 items-start gap-1 text-xs leading-4 text-muted-foreground">
+          <UserRound aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
+          <span className="wrap-anywhere"><span className="sr-only">Instructor </span>{row.instructorName || "Not assigned"}</span>
+        </p>
+        <Suspense fallback={<StudentGradeBadge status={row.gradeStatus} />}>
+          <LoadedGradeBadge result={row.result} />
+        </Suspense>
+      </div>
+    </div>
+  );
+}
+
+function Periods({ grade }: { grade: StudentClassGrade }) {
+  const periods = grade.calendar.periods.filter(period =>
+    !grade.archived || !period.visible || grade.periodGrades[period.key] != null,
+  );
+  if (!periods.length) return null;
+
+  const values = (
+    <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(3.5rem,100%),1fr))] gap-y-2 text-center tabular-nums">
+      {periods.map(({ key, name, visible }) => (
+        <div key={key} className="min-w-0 px-1">
+          <dt className="text-xs leading-4 text-muted-foreground wrap-anywhere">{name}</dt>
+          <dd className="mt-0.5 text-sm font-semibold wrap-anywhere">
+            {visible ? grade.periodGrades[key] ?? "—" : <span className="text-xs font-normal text-muted-foreground">Hidden</span>}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+
+  return (
+    <>
+      <div className="hidden min-w-0 @2xl:col-start-1 @2xl:row-start-1 @2xl:block">{values}</div>
+      <details className="group/periods mt-1.5 border-t border-border/60 @2xl:hidden">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded pt-2 pb-0.5 text-xs font-medium text-muted-foreground hover:text-violet-800 dark:hover:text-violet-200 focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+          Grading periods
+          <ChevronDown aria-hidden="true" className="size-4 transition-transform group-open/periods:rotate-180" />
+        </summary>
+        <div className="pt-2">{values}</div>
+      </details>
+    </>
+  );
+}
+
+function FinalGrades({ grade }: { grade: StudentClassGrade }) {
+  const hidden = grade.calendar.periods.some(period => !period.visible);
+  return (
+    <dl className="flex flex-wrap items-center justify-between gap-x-1.5 gap-y-1 text-center tabular-nums @2xl:col-start-2 @2xl:row-start-1 @2xl:flex-nowrap @2xl:justify-end @2xl:border-l @2xl:border-border/70 @2xl:pl-2">
+      {(!grade.archived || grade.average !== null) && (
+        <div className="flex min-w-0 items-center justify-center gap-x-1.5 @2xl:flex-1 @2xl:flex-col">
+          <dt className="text-xs text-muted-foreground">Final average</dt>
+          <dd className="text-[15px] leading-5 font-semibold wrap-anywhere">
+            {hidden ? <span className="text-xs font-medium text-muted-foreground">Hidden</span> : grade.average ?? "—"}
+          </dd>
+        </div>
+      )}
+      <div className="ml-auto flex min-w-0 items-center justify-center gap-x-1.5 rounded-lg bg-amber-50 px-2 py-1 text-amber-950 ring-1 ring-amber-200/60 ring-inset dark:bg-amber-400/10 dark:text-amber-100 dark:ring-amber-400/30 @2xl:w-[48%] @2xl:flex-col @2xl:py-1.5">
+        <dt className="text-xs font-medium text-amber-800 dark:text-amber-300">Equivalent</dt>
+        <dd className="text-base leading-5 font-semibold wrap-anywhere @2xl:text-lg @2xl:leading-5">
+          {hidden ? <span className="text-xs font-medium">Hidden</span> : grade.remarks ?? "—"}
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
+async function Grades({ result }: Pick<StudentGradeRow, "result">) {
+  const grade = await result;
+  if (!grade || grade.message) {
+    const hidden = grade?.availability === "hidden";
+    const Icon = hidden ? EyeOff : CircleAlert;
+    return (
+      <div role="status" className={`flex items-start gap-2 rounded-lg px-3 py-2 text-xs leading-5 ${hidden ? "bg-muted/70 text-muted-foreground" : "bg-amber-50 text-amber-950 dark:bg-amber-400/10 dark:text-amber-200"}`}>
+        <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+        {grade?.message ?? "Your enrollment changed. Refresh to see your current classes."}
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-w-0">
+      <div className="@2xl:grid @2xl:grid-cols-[minmax(0,1fr)_11rem] @4xl:grid-cols-[minmax(0,1fr)_13rem] @2xl:items-center @2xl:gap-2">
+        <FinalGrades grade={grade} />
+        <Periods grade={grade} />
+      </div>
+      {grade.calendar.periods.some(period => !period.visible) && (
+        <p className="mt-1.5 text-xs leading-4 text-muted-foreground @2xl:text-right">
+          Final grades appear when your teacher releases all periods.
         </p>
       )}
-      {grade.message && (
-        <p
-          className={`mt-3 wrap-anywhere text-xs leading-5 ${grade.availability === "hidden" ? "text-muted-foreground" : "text-red-700"}`}
-        >
-          {grade.message}
-        </p>
-      )}
-      {!mobile && grade.note && (
-        <details className="group/note mt-2.5 min-w-0">
-          <summary className="flex w-fit cursor-pointer list-none items-center gap-1.5 rounded-sm text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+      {grade.note && (
+        <details className="group/note mt-1.5 border-t border-border/60 pt-2 @2xl:border-0 @2xl:pt-0">
+          <summary className="flex w-fit cursor-pointer list-none items-center gap-1.5 rounded text-xs font-medium text-violet-800 dark:text-violet-300 focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
             <MessageSquareText className="size-3.5" aria-hidden="true" />
-            View note
-            <ChevronDown
-              className="size-3 transition-transform group-open/note:rotate-180"
-              aria-hidden="true"
-            />
+            Teacher’s note
+            <ChevronDown className="size-3.5 transition-transform group-open/note:rotate-180" aria-hidden="true" />
           </summary>
-          <p className="mt-2 whitespace-pre-wrap wrap-anywhere border-l-2 border-violet-100 pl-3 text-xs font-normal leading-5 text-muted-foreground dark:border-violet-900/50">
-            {grade.note}
-          </p>
+          <p className="mt-2 whitespace-pre-wrap text-sm leading-6 wrap-anywhere">{grade.note}</p>
         </details>
       )}
     </div>
   );
 }
 
-function FinalGradeValue({
-  grade,
-  equivalent = false,
-}: {
-  grade: StudentClassGrade;
-  equivalent?: boolean;
-}) {
-  const hidden = averageValue(grade) === "Hidden";
-  const value = hidden
-    ? "Hidden"
-    : equivalent
-      ? (grade.remarks ?? "-")
-      : averageValue(grade);
-  if (hidden)
-    return (
-      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-        <EyeOff className="size-3.5" aria-hidden="true" />
-        Hidden
-      </span>
-    );
-  if (value === "-")
-    return (
-      <span className="text-base text-muted-foreground" aria-label="Not posted">
-        —
-      </span>
-    );
+function LoadingGrade({ subject }: { subject: string }) {
   return (
-    <span
-      className={
-        equivalent
-          ? "wrap-anywhere text-2xl font-semibold tracking-tight text-[#785b35] dark:text-[#dbc29c]"
-          : "wrap-anywhere text-lg font-semibold text-foreground"
-      }
-    >
-      {value}
-    </span>
+    <div role="status" className="flex min-h-9 items-center justify-center gap-2 rounded-lg bg-slate-50 dark:bg-muted text-xs @2xl:min-h-12 text-muted-foreground">
+      <LoaderCircle aria-hidden="true" className="size-4 text-violet-600 dark:text-violet-300 motion-safe:animate-spin" />
+      <span>Loading grades<span className="sr-only"> for {subject}</span>…</span>
+    </div>
   );
 }
 
-export function StudentGradesTable({
-  grades,
-}: {
-  grades: readonly StudentClassGrade[];
-}) {
-  const rows = grades.map((grade) => ({
-    ...grade,
-    ...getVisiblePeriodGrades(grade, grade.periodVisibility),
-  }));
-  const hasAverage = rows.some(g => !g.archiveLabel || g.average !== null);
-  const periodsFor = (g: StudentClassGrade) => g.calendar.periods.filter(p => !g.archiveLabel || g.periodGrades[p.key] != null || !g.periodVisibility[p.key]);
-  const gradingPeriods = [
-    ...new Set(
-      rows.flatMap((grade) =>
-        periodsFor(grade).map((period) => period.name),
-      ),
-    ),
-  ];
+export function StudentGradesTable({ grades }: { grades: readonly StudentGradeRow[] }) {
   return (
-    <>
-      <div
-        className="space-y-5 bg-muted/30 px-3 py-4 sm:space-y-6 sm:p-5 lg:hidden"
-        role="region"
-        aria-label="Subject grade cards"
-      >
-        {rows.map((grade) => (
-          <article
-            key={grade.classId}
-            className="min-w-0 overflow-hidden rounded-xl border border-border bg-card shadow-sm"
-            aria-label={`${grade.subject} grades`}
-          >
-            <header className="border-b border-violet-100 bg-violet-50/50 px-4 py-4 sm:px-5 dark:border-violet-900/50 dark:bg-violet-950/20">
-              <GradeSubject grade={grade} mobile />
-            </header>
-            <div className="px-4 pb-2 pt-4 sm:px-5">
-              <dl className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-2 text-[13px] leading-5">
-                <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2">
-                  <dt className="text-xs text-muted-foreground">
-                    Subject code
-                  </dt>
-                  <dd className="wrap-anywhere font-medium">
-                    {grade.code ?? "-"}
-                  </dd>
-                </div>
-                <div className="flex items-baseline gap-2">
-                  <dt className="text-xs text-muted-foreground">Units</dt>
-                  <dd className="font-medium">{grade.units ?? "-"}</dd>
-                </div>
-                <div className="col-span-2 grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2">
-                  <dt className="text-xs text-muted-foreground">Instructor</dt>
-                  <dd className="wrap-anywhere">
-                    {grade.instructorName || "Not assigned"}
-                  </dd>
-                </div>
-              </dl>
-              <dl className="mt-4 flex min-w-0 items-center justify-between gap-4 rounded-md border-l-2 border-amber-300/60 bg-amber-50/60 px-3 py-3 dark:border-amber-800/60 dark:bg-amber-950/20">
-                <div className="min-w-0 flex-1">
-                  <dt className="text-xs font-medium text-[#927044] dark:text-[#c6ac87]">
-                    Equivalent
-                  </dt>
-                  <dd className="mt-1 wrap-anywhere text-3xl font-semibold tracking-tight text-[#785b35] dark:text-[#dbc29c]">
-                    {averageValue(grade) === "Hidden"
-                      ? "Hidden"
-                      : (grade.remarks ?? "-")}
-                  </dd>
-                </div>
-                {(!grade.archiveLabel || grade.average !== null) && <div className="min-w-0 text-right">
-                  <dt className="text-xs text-muted-foreground">
-                    Final average
-                  </dt>
-                  <dd className="mt-1 wrap-anywhere text-base font-medium tabular-nums">
-                    {averageValue(grade)}
-                  </dd>
-                </div>}
-              </dl>
-              {periodsFor(grade).length > 0 && <details className="group/quarters mt-2 min-w-0">
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-3 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
-                  Grading periods
-                  <ChevronDown
-                    aria-hidden="true"
-                    className="size-4 shrink-0 text-muted-foreground transition-transform group-open/quarters:rotate-180"
-                  />
-                </summary>
-                <dl className="min-w-0 divide-y divide-border/50">
-                  {periodsFor(grade).map(({ name: label, key: field }) => (
-                    <div
-                      key={field}
-                      className="flex min-w-0 items-baseline justify-between gap-4 py-2"
-                    >
-                      <dt className="text-sm text-muted-foreground">{label}</dt>
-                      <dd className="min-w-0 wrap-anywhere text-right text-base font-medium tabular-nums">
-                        {grade.periodVisibility[field]
-                          ? (grade.periodGrades[field] ?? "-")
-                          : "Hidden"}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              </details>}
-              {grade.note && (
-                <dl className="mb-3 border-t border-border/60 pt-3 text-sm">
-                  <div>
-                    <dt className="text-xs text-muted-foreground">Note</dt>
-                    <dd className="mt-1 wrap-anywhere text-muted-foreground">
-                      {grade.note}
-                    </dd>
-                  </div>
-                </dl>
-              )}
-            </div>
-          </article>
-        ))}
-      </div>
-      <div className="hidden lg:block">
-        <div
-          role="region"
-          aria-label="Term grades"
-          tabIndex={0}
-          className="overflow-x-auto overscroll-x-contain focus-visible:outline-2 focus-visible:outline-ring"
-        >
-          <table
-            className="w-full table-fixed border-collapse text-left text-sm"
-            style={{
-              minWidth: `${15 + gradingPeriods.length * 5.25 + 6.25 + 7.75}rem`,
-            }}
-          >
-            <caption className="sr-only">
-              Subject grades by grading period, final average, and equivalent.
-            </caption>
-            <colgroup>
-              <col style={{ width: "30%" }} />
-              {gradingPeriods.map((period) => (
-                <col key={period} />
-              ))}
-              {hasAverage && <col className="w-25" />}
-              <col className="w-31" />
-            </colgroup>
-            <thead className="border-b border-border text-[11px] font-medium text-muted-foreground">
-              <tr>
-                <th
-                  scope="col"
-                  rowSpan={2}
-                  className="bg-slate-50/70 px-6 py-4 align-middle text-xs font-semibold text-foreground dark:bg-muted/30"
-                >
-                  Subject details
-                </th>
-                {gradingPeriods.length > 0 && (
-                  <th
-                    scope="colgroup"
-                    colSpan={gradingPeriods.length}
-                    className="bg-slate-50/70 px-3 py-3 text-center text-[10px] font-semibold uppercase tracking-wider dark:bg-muted/30"
-                  >
-                    Grading periods
-                  </th>
-                )}
-                <th
-                  scope="colgroup"
-                  colSpan={hasAverage ? 2 : 1}
-                  className="border-l border-amber-200/40 bg-amber-50/70 px-3 py-3 text-center text-[10px] font-semibold uppercase tracking-wider text-[#927044] dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-[#c6ac87]"
-                >
-                  Final result
-                </th>
-              </tr>
-              <tr>
-                {gradingPeriods.map((period) => (
-                  <th
-                    scope="col"
-                    key={period}
-                    className="wrap-anywhere bg-slate-50/70 px-3 pb-3 pt-1 text-center text-xs font-medium dark:bg-muted/30"
-                  >
-                    {period}
-                  </th>
-                ))}
-                {hasAverage && <th
-                  scope="col"
-                  className="border-l border-amber-200/40 bg-amber-50/40 px-3 pb-3 pt-1 text-center text-xs font-medium dark:border-amber-900/40 dark:bg-amber-950/10"
-                >
-                  Final average
-                </th>}
-                <th
-                  scope="col"
-                  className="bg-amber-50/70 px-3 pb-3 pt-1 text-center text-xs font-semibold text-[#927044] dark:bg-amber-950/20 dark:text-[#c6ac87]"
-                >
-                  Equivalent
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border/70">
-              {rows.map((grade) => (
-                <tr
-                  key={grade.classId}
-                  className="transition-colors hover:bg-violet-50/20 dark:hover:bg-violet-950/10"
-                >
-                  <th
-                    scope="row"
-                    className="px-6 py-5 align-middle font-normal"
-                  >
-                    <GradeSubject grade={grade} />
-                  </th>
-                  {gradingPeriods.map((label) => {
-                    const period = grade.calendar.periods.find(
-                      (period) => period.name === label,
-                    );
-                    const hidden =
-                      period && !grade.periodVisibility[period.key];
-                    const value = period
-                      ? (grade.periodGrades[period.key] ?? "-")
-                      : "-";
-                    return (
-                      <td
-                        key={label}
-                        className="px-3 py-5 text-center align-middle tabular-nums"
-                      >
-                        {hidden ? (
-                          <span className="text-xs text-muted-foreground">
-                            Hidden
-                          </span>
-                        ) : value === "-" ? (
-                          <span
-                            className="text-muted-foreground/60"
-                            aria-label={
-                              period ? "Not posted" : "Not applicable"
-                            }
-                          >
-                            —
-                          </span>
-                        ) : (
-                          <span className="wrap-anywhere text-base font-medium text-foreground/80">
-                            {value}
-                          </span>
-                        )}
-                      </td>
-                    );
-                  })}
-                  {hasAverage && <td className="border-l border-amber-200/30 bg-amber-50/20 px-3 py-5 text-center align-middle tabular-nums dark:border-amber-900/30 dark:bg-amber-950/5">
-                    <FinalGradeValue grade={grade} />
-                  </td>}
-                  <td className="bg-amber-50/60 px-3 py-5 text-center align-middle tabular-nums dark:bg-amber-950/15">
-                    <FinalGradeValue grade={grade} equivalent />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </>
+    <ul className="@container space-y-2.5">
+      {grades.map(row => (
+        <li key={row.classId} className="grid min-w-0 grid-cols-1 gap-2 rounded-xl border border-border/80 bg-card px-3 py-2.5 shadow-xs transition-colors hover:border-violet-200 dark:hover:border-violet-400/60 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] @2xl:items-center @2xl:gap-4 @2xl:px-4">
+          <Subject row={row} />
+          <Suspense fallback={<LoadingGrade subject={row.subject} />}>
+            <Grades result={row.result} />
+          </Suspense>
+        </li>
+      ))}
+    </ul>
   );
 }

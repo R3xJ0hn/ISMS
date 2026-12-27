@@ -1,22 +1,22 @@
 import { SCHOOL } from "@/lib/public/site";
-import type { Metadata } from "next";
+import { getSchoolBrand } from "@/lib/site-settings/service";
+import { publicMetadata } from "@/lib/public/metadata";
 import Image from "next/image";
 
 import AdmissionWizard from "@/app/(public)/admission/components/admission-wizard";
 
-export const metadata: Metadata = {
-  title: "Admissions | ISMS Application",
-  description:
-    "Step-by-step admission application UI for Datamex College of Saint Adeline.",
-};
+export async function generateMetadata() {
+  return publicMetadata(await getSchoolBrand(), "/admission");
+}
 
-export default function AdmissionPage() {
+export default async function AdmissionPage() {
+  const brand = await getSchoolBrand();
   return (
     <>
       <section className="relative overflow-hidden bg-gray-950 text-white">
         <Image
           src={SCHOOL.assets.campus}
-          alt="Datamex students preparing for admission"
+          alt={`${brand.shortName} students preparing for admission`}
           fill
           className="object-cover opacity-45"
           sizes="100vw"
@@ -36,7 +36,7 @@ export default function AdmissionPage() {
         </div>
       </section>
 
-      <AdmissionWizard />
+      <AdmissionWizard brand={brand} />
     </>
   );
 }

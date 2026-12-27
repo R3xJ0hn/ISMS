@@ -4,7 +4,7 @@ import { getPasswordResetRecord } from "@/lib/auth/password-reset";
 import { AccountPasswordForm } from "@/components/auth/password-setup-form";
 
 export const metadata: Metadata = {
-  title: "Reset Password | MyDCSAePortal",
+  title: "Reset Password",
   description: "Choose a new password for your portal account.",
   robots: { index: false, follow: false },
   referrer: "no-referrer",

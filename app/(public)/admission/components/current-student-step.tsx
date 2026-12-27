@@ -37,6 +37,7 @@ type CurrentStudentFormValues = Record<
 >;
 
 type CurrentStudentStepProps = {
+  schoolName: string;
   form: CurrentStudentFormValues;
   onChange: (field: CurrentStudentFieldName, value: string) => void;
   onVerified: (verification: CurrentStudentVerification) => void;
@@ -103,7 +104,7 @@ const statusIconClass = {
 const CurrentStudentStep = React.forwardRef<
   CurrentStudentStepHandle,
   CurrentStudentStepProps
->(function CurrentStudentStep({ form, onChange, onVerified }, ref) {
+>(function CurrentStudentStep({ schoolName, form, onChange, onVerified }, ref) {
   const [status, setStatus] = React.useState<VerificationStatus>("idle");
   const [message, setMessage] = React.useState("");
   const verifyRequestIdRef = React.useRef(0);
@@ -276,7 +277,7 @@ const CurrentStudentStep = React.forwardRef<
           Verify your student record
         </h3>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-gray-600">
-          Enter the details from your latest DCSA record. These fields help the
+          Enter the details from your latest {schoolName} record. These fields help the
           registrar confirm that the existing student account belongs to you.
         </p>
       </div>

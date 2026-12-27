@@ -1,6 +1,6 @@
 import type { GradeVersion } from "./archived-grades";
 import type { ClassCalendar } from "@/lib/academics/calendar";
-import { GRADE_SCALE } from "@/lib/grade-equivalence";
+import { normalizeEquivalent } from "@/lib/grade-equivalence";
 import { normalizeHeader } from "@/lib/utils";
 import { compareClassRoster, formatClassRosterName, type DatabaseRosterStudent } from "./roster-cross-match";
 import type { ClassSummaryStudent } from "./spreadsheet";
@@ -47,13 +47,6 @@ export type ArchiveReview = {
   grades: (GradeInput & { studentId: string })[];
 };
 export class ArchiveError extends Error {}
-
-export function normalizeEquivalent(raw: string | null) {
-  const value = raw?.trim() ?? "";
-  if (/^(inc\.?|incomplete)$/i.test(value)) return "INC";
-  if (!/^\d+(?:\.\d+)?$/.test(value)) return null;
-  return GRADE_SCALE.find((entry) => Number(entry.equivalent) === Number(value))?.equivalent ?? null;
-}
 
 export async function readGradeFile(
   file: File, periods: ClassCalendar["periods"], priorByNumber = new Map<string, GradeInput>(),

@@ -43,7 +43,7 @@ export default async function StudentTodosPage() {
                 : "There are no ungraded activities in the classwork available to you."}</p>
           </section> : pendingClasses.map(({ assignedClass, tasks }) => (
             <section key={assignedClass.id} aria-label={`${assignedClass.subjectName} to-dos`} className="min-w-0 overflow-hidden rounded-2xl border bg-card">
-              <header className="flex min-w-0 items-center justify-between gap-3 border-b bg-violet-50/40 px-4 py-4 sm:px-5 dark:bg-violet-950/20">
+              <header className="flex min-w-0 items-center justify-between gap-3 border-b bg-violet-50/40 px-4 py-4 sm:px-5 dark:bg-muted">
                 <Link href={`/portal/classroom/${assignedClass.id}?tab=classwork`} className="min-w-0 rounded-md focus-visible:outline-2 focus-visible:outline-ring">
                   <h2 className="wrap-anywhere text-sm font-semibold leading-6 text-violet-800 dark:text-violet-300">{assignedClass.subjectName}</h2>
                   <p className="mt-1 wrap-anywhere text-xs leading-5 text-muted-foreground">{assignedClass.classCode} · {assignedClass.sectionName} · {assignedClass.schoolYear} / {formatTerm(assignedClass.term)}</p>

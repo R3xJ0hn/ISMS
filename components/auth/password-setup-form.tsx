@@ -115,7 +115,7 @@ export function AccountPasswordForm({ mode, record, token }: AccountPasswordProp
   );
 }
 
-export function SetStudentPasswordForm({ student }: { student: StudentUpdatePasswordRecord }) {
+export function SetStudentPasswordForm({ student, portalLabel }: { student: StudentUpdatePasswordRecord; portalLabel: string }) {
   const [state, formAction, pending] = useActionState<SetStudentPasswordFormState, FormData>(setStudentPortalPassword, { status: "idle", message: "" });
   return (
     <form action={formAction} aria-busy={pending} className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
@@ -123,7 +123,7 @@ export function SetStudentPasswordForm({ student }: { student: StudentUpdatePass
       <div className="border-b border-gray-200 px-5 py-5 sm:px-7">
         <p className="text-xs font-bold uppercase tracking-widest text-secondary">Portal access</p>
         <h1 className="mt-2 text-2xl font-bold tracking-tight text-gray-950">Create your portal password</h1>
-        <p className="mt-2 text-sm leading-6 text-gray-600">Use this password with {student.email} when signing in to MyDCSAePortal.</p>
+        <p className="mt-2 text-sm leading-6 text-gray-600">Use this password with {student.email} when signing in to {portalLabel}.</p>
       </div>
       <div className="space-y-5 px-5 py-6 sm:px-7">
         <div className="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3">

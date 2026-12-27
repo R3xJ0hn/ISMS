@@ -3,6 +3,7 @@ import {
   BookOpen,
   ChevronDown,
   CircleAlert,
+  CircleDashed,
   Clock3,
   EyeOff,
   GraduationCap,
@@ -14,9 +15,9 @@ import { type ClassPeriodVisibility } from "@/lib/classes/period-visibility";
 
 const resultThemes = {
   passed: {
-    card: "border-blue-200 bg-blue-50/70 dark:border-blue-900 dark:bg-blue-950/30",
-    icon: "bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-300",
-    value: "text-blue-950 dark:text-blue-100",
+    card: "border-blue-200 bg-blue-50/70 dark:border-border dark:bg-card",
+    icon: "bg-blue-100 text-blue-700 dark:bg-muted dark:text-emerald-300",
+    value: "text-blue-950 dark:text-accent-foreground",
     badge:
       "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300",
     label: "Passed",
@@ -49,6 +50,34 @@ const resultThemes = {
     Icon: Clock3,
   },
 } as const;
+
+const gradeDescriptions = {
+  "In progress": "This class is ongoing. Your grade may change as more activities are graded.",
+  Provisional: "Your teacher is finalizing this grade. It may change until the class is locked.",
+  "Under correction": "This grade is being corrected. The last published grade is shown.",
+};
+
+export function StudentGradeBadge({ status }: { status: string | null }) {
+  if (status !== "In progress" && status !== "Provisional" && status !== "Under correction") return null;
+  const description = gradeDescriptions[status];
+  const ongoing = status === "In progress";
+  const Icon = ongoing ? CircleDashed : Clock3;
+
+  return (
+    <span
+      title={description}
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[11px] leading-3 font-medium ring-1 ring-inset",
+        ongoing ? "bg-emerald-50 text-emerald-800 ring-emerald-200 dark:bg-emerald-950 dark:text-emerald-300 dark:ring-emerald-800"
+          : "bg-amber-50 text-amber-900 ring-amber-200/80 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-800",
+      )}
+    >
+      <Icon aria-hidden="true" className="size-3" />
+      {status}
+      <span className="sr-only">. {description}</span>
+    </span>
+  );
+}
 
 export function StudentGradeSummary({
   record,

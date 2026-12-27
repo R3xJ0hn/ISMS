@@ -1,11 +1,11 @@
 import { Facebook, Globe, Mail, MapPin, Phone } from "lucide-react";
 import Link from "next/link";
-import { SCHOOL } from "@/lib/public/site";
+import { schoolBrand } from "@/lib/public/site";
 import { safeEmailHref, safePhoneHref } from "@/lib/public/contact-links";
 import { DEFAULT_SITE_SETTINGS, type PublicSiteSettings } from "@/lib/site-settings/defaults";
 import { safeExternalUrl } from "@/lib/site-settings/validation";
 
-const linkGroups = [
+const linkGroups = (portalLabel: string) => [
   { title: "Programs", links: [
     { href: "/programs#senior-high", label: "Senior High School" },
     { href: "/programs#college", label: "College" },
@@ -18,11 +18,12 @@ const linkGroups = [
   { title: "Our school", links: [
     { href: "/about", label: "About Us" },
     { href: "/contact", label: "Contact Us" },
-    { href: "/portal", label: "MyDCSAePortal" },
+    { href: "/portal", label: portalLabel },
   ] },
 ];
 
 export default function Footer({ settings = DEFAULT_SITE_SETTINGS }: { settings?: PublicSiteSettings } = {}) {
+  const brand = schoolBrand(settings);
   const currentYear = new Date().getFullYear();
   const contactLinks = [
     { href: safeExternalUrl(settings.mapUrl), label: settings.contactAddress, icon: MapPin },
@@ -36,7 +37,7 @@ export default function Footer({ settings = DEFAULT_SITE_SETTINGS }: { settings?
     <footer className="w-full bg-primary text-slate-100">
       <div className="mx-auto max-w-7xl px-6 py-12">
         <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
-          {linkGroups.map(({ title, links }) => (
+          {linkGroups(brand.portalLabel).map(({ title, links }) => (
             <div key={title} className="min-w-0">
               <h3 className="text-sm font-semibold tracking-wide text-white">{title}</h3>
               <ul className="mt-3 text-sm">
@@ -82,7 +83,7 @@ export default function Footer({ settings = DEFAULT_SITE_SETTINGS }: { settings?
       <div className="border-t border-white/10 bg-gray-950">
         <div className="mx-auto max-w-7xl px-6 py-5">
           <span className="block text-center text-xs text-slate-400">
-            Copyright {currentYear} {SCHOOL.name}. All rights
+            Copyright {currentYear} {brand.fullName}. All rights
             reserved.
           </span>
         </div>

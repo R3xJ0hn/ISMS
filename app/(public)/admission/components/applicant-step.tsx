@@ -7,6 +7,7 @@ import { Check, Facebook, MapPin, Phone } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { getAdmissionBranches } from "../actions";
+import type { SchoolBrand } from "@/lib/public/site";
 import type { AdmissionBranch } from "@/lib/types/admission";
 import { EXISTING_STUDENT, NEW_STUDENT } from "@/lib/admission/student-fields";
 import { SelectField } from "./form-fields";
@@ -20,6 +21,7 @@ export type ApplicantFieldName =
 type ApplicantFormValues = Record<ApplicantFieldName, string>;
 
 type ApplicantStepProps = {
+  brand: SchoolBrand;
   form: ApplicantFormValues;
   onChange: (field: ApplicantFieldName, value: string) => void;
 };
@@ -32,18 +34,18 @@ type ApplicantType = {
 
 type BranchesStatus = "loading" | "success" | "error";
 
-const applicantTypes: ApplicantType[] = [
+const applicantTypes = (brand: SchoolBrand): ApplicantType[] => [
   {
     value: NEW_STUDENT,
     title: "New student",
     description:
-      "For applicants starting a new college record with Datamex College of Saint Adeline.",
+      `For applicants starting a new college record with ${brand.fullName}.`,
   },
   {
     value: EXISTING_STUDENT,
     title: "Existing student",
     description:
-      "For currently or previously enrolled DCSA students",
+      `For currently or previously enrolled ${brand.abbreviation} students`,
   },
 ];
 
@@ -204,7 +206,7 @@ function BranchDetails({
   );
 }
 
-export default function ApplicantStep({ form, onChange }: ApplicantStepProps) {
+export default function ApplicantStep({ brand, form, onChange }: ApplicantStepProps) {
   const [branches, setBranches] = React.useState<AdmissionBranch[]>([]);
   const [branchesStatus, setBranchesStatus] =
     React.useState<BranchesStatus>("loading");
@@ -267,7 +269,7 @@ export default function ApplicantStep({ form, onChange }: ApplicantStepProps) {
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
-        {applicantTypes.map((type) => (
+        {applicantTypes(brand).map((type) => (
           <ChoiceButton
             key={type.value}
             type={type}

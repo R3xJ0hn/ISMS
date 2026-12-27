@@ -75,6 +75,20 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 
 Keep `.env` private. Use your actual HTTPS website address for `APP_URL` when deploying. Restart the development server after changing environment settings.
 
+### Public search listings
+
+Set `APP_URL` to the public HTTPS address of this application and redeploy. Canonical links, homepage structured data and the sitemap use `APP_URL`, falling back to `NEXT_PUBLIC_APP_URL` or Vercel’s `VERCEL_PROJECT_PRODUCTION_URL`. Without a public HTTPS address, the app omits these links and returns an empty sitemap.
+
+### Set up your school
+
+Each database has one school identity. Admins and super admins can open **Site Settings** and scroll to **Branding**, enter the school's name, add an optional header subtitle and upload a JPEG, PNG or WebP logo up to 5 MB. The portal header preview updates before you save. Uploads use the same Cloudinary credentials as profile photos. Leave the upload blank to keep a saved logo, or select **Remove current logo** to stop displaying it.
+
+The saved name appears in portal headers, page titles, search and sharing metadata, and email subjects. Changing the name or logo keeps the original public sections, photos and contact details in place. A different name uses a school icon until you upload a logo. Use the shortcuts on the same page to jump to **About Us** or **Contact**. Each section has its own **Save changes** button. Search engines may take time to refresh their listings.
+
+For an existing database missing any branding columns, apply [the branding SQL update](prisma/add-school-branding.sql) once before deploying. Fresh databases created from the current schema already include them.
+
+After deployment, check `/robots.txt` and `/sitemap.xml` on the public site. The sitemap should list the homepage, public information pages, admissions and published program pages. A verified site owner can submit the sitemap and request indexing for the homepage in [Google Search Console](https://search.google.com/search-console).
+
 ### Choose one email provider
 
 For **Resend**, add:
@@ -255,7 +269,7 @@ Sign in with the first administrator account and prepare these items in order:
 3. **Manage Programs:** edit program information, then click a program's name, code, or subject count to assign its subjects.
 4. **Manage Branch Programs:** select which programs each branch offers. Public admission and class creation use these assignments.
 5. **Manage Last Schools:** add verified schools for the admission dropdown. Add and Edit School share the same form and require the school's ID; students do not need to enter it when suggesting a school. Review student suggestions here before making them available to everyone.
-6. **Site Settings:** fill in the About Us and Contact content used by the public website.
+6. **Site Settings** lets you set the school name and logo under Branding, then edit About Us and Contact.
 7. Add employees and prepare student records using the instructions below. Teacher accounts can be activated before or after class assignment.
 8. **Academic Terms:** create a scheme and assign it to each program. In **Manage Classes**, choose the school year, saved academic term, branch, program, subject, teacher, section, and year level. Add students to the roster and save.
 
@@ -278,13 +292,15 @@ The sidebar groups pages by task:
 - **Students:** Admissions, Manage Students, and Manage Last Schools.
 - **Academics:** Manage Classes, Manage Programs, Manage Subjects, and Manage Branch Programs.
 - **People & Access:** Manage Employees, Manage Teachers, Manage Users, and Login History.
-- **Website:** Site Settings, About Us, and Contact.
+- **Website** includes a single Site Settings page for Branding, About Us, and Contact.
 
 Each account sees only the links its role can access. Teachers and students continue to open their own class workspace after signing in.
 
 ## Create teacher and student accounts
 
 Saving a profile does not automatically create a usable login account. There is no public **Create account** option on the login page.
+
+Students and teachers can use the switch beside their profile picture to choose light mode (sun, left) or dark mode (moon, right). The browser remembers this setting for both classroom roles for one year. Public pages and the admin portal keep their usual appearance.
 
 ### Teachers
 
@@ -447,7 +463,15 @@ Teachers can release or hide each configured grading period independently throug
 
 Student **My grades** lists enrolled classes by school year and academic term. Live grades come from the teacher’s connected spreadsheet. Published grades come from the database, including during corrections. Each student sees only their own results. The teacher’s visibility settings apply to both sources. Final averages, equivalents, and overall notes stay hidden until all periods are released.
 
-My Grades defaults to the latest assigned school year and the term with the highest saved position in that year. Students can choose any other year and term assigned to them. A spreadsheet error appears beside the affected class so other grades remain visible. Grades, Classwork, and To-dos use `lib/classes/student.ts` to recheck identity, enrollment, spreadsheet mapping, and period visibility after each batch of requests.
+My Grades shows all enrolled subjects, grouped by school year and term with the newest first. Open **Filters** to choose a school year, term, or individual subject, then select **Apply filters**. Use **Clear filters** to return to all grades. The subject list appears first. Each grade appears as its source responds, and a spreadsheet error stays with the affected subject. On a phone, expand **Grading periods** to see individual scores. Use **Refresh grades** to check for updates.
+
+Select **Download PDF** on **My grades** to download the subjects matching the current filters. Clear the filters first for a full report. The PDF groups subjects by school year, year level and term, with separate pages for different branches and programs. Only visible equivalents are included. This preliminary evaluation is for personal reference. It contains personal information, so keep it private.
+
+The PDF uses the school logo from **Site Settings** in the header and as a centered watermark at 10% opacity on each page. If the logo is unavailable, the report still downloads.
+
+The server uses Calibri Regular and Bold from the Windows Fonts folder when available. On other hosts, provide licensed `calibri.ttf` and `calibrib.ttf` in `private/fonts/` before building, or set `CALIBRI_FONT_DIR` to their directory on the running server. The folder is ignored by Git. If either font is missing, the PDF uses the bundled Roboto Condensed fonts.
+
+The portal checks student identity, enrollment, spreadsheet mapping, and period visibility after each live grade request. To speed up Google Sheets reads, deploy the updated [Apps Script](script/app-script.js) at the existing URL. The optional `gradesOnly` flag skips activity worksheets for My Grades. Earlier deployments still work and send the full student record.
 
 Student **To-dos** lists only activities without a recorded score from classes marked **Ongoing**, grouped by subject. Each task shows its grading period, category, and points and links to that class's Classwork tab. Zero scores and recorded values such as ABS or INC are excluded, along with Additional Points. Only the signed-in student's records and released periods are used. Classes in Grade finalization or Locked status are excluded. Use **Refresh** to reload records; unavailable classwork appears in a separate expandable notice so it is not mistaken for having no tasks.
 
