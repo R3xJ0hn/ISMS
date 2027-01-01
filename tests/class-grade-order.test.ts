@@ -69,6 +69,7 @@ function harness(
   read: (...args: [...Parameters<typeof sampleClasswork>, boolean?]) => unknown = sampleClasswork,
 ) {
   const queries: { status?: string; studentId: bigint; id?: { in: bigint[] } }[] = [];
+  const managed = { student: { ...student, id: 18n, studentNumber: "0023" }, allowed: true, checks: 0 };
   let reads = 0;
   const modules: Record<string, unknown> = {
     "server-only": {}, "@/lib/academics/calendar": calendar, "./period-visibility": visibility,
@@ -76,7 +77,15 @@ function harness(
     "@/lib/grade-equivalence": equivalence,
     "./grouping": grouping, "./presentation": presentation, "./validation": validation,
     "./spreadsheet-errors": spreadsheetErrors,
-    "@/lib/portal/student": { getCurrentStudent: async () => student, studentClassMembershipWhere: (studentId: bigint) => ({ studentId }) },
+    "@/lib/portal/student": {
+      getCurrentStudent: async () => student,
+      getManagedGradeStudent: async (id: bigint) => {
+        managed.checks++;
+        if (!managed.allowed) throw new Error("Admin required");
+        return id === managed.student.id ? { ...managed.student } : null;
+      },
+      studentClassMembershipWhere: (studentId: bigint) => ({ studentId }),
+    },
     "@/lib/prisma": { prisma: { class: { findMany: async ({ where }: { where: typeof queries[number] }) => {
       queries.push(where);
       return (reads ? afterRead : rows).filter(item => (!where.status || item.status === where.status) && (!where.id || where.id.in.includes(item.id)));
@@ -90,10 +99,62 @@ function harness(
   return {
     grades: loadModule<typeof gradesModule>("../lib/classes/student-grades.ts", modules),
     todos: loadModule<typeof todosModule>("../lib/classes/student-todos.ts", modules),
-    queries,
+    queries, managed,
     get reads() { return reads; },
   };
 }
+
+test("admin grades target the saved student, including hidden periods, without changing student visibility", async () => {
+  const course = row();
+  course.gradingPeriods.forEach(period => { period.visible = false; });
+  const portal = harness([course], [course], (url, number, mapping, gradesOnly) => {
+    assert.equal(number, "0023");
+    assert.equal(gradesOnly, true);
+    return sampleClasswork(url, number, mapping);
+  });
+  const hidden = await portal.grades.getStudentClassGrades({ ...{ studentId: "18", viewer: "admin" }, classId: "1" });
+  assert.equal(hidden.student?.id, student.id);
+  assert.equal((await hidden.grades[0].result)?.availability, "hidden");
+  assert.equal(portal.reads, 0);
+  const report = await portal.grades.getManagedStudentGrades(18n, { term: "11" });
+  const grade = await report.grades[0].result;
+  assert.equal(report.student?.id, 18n);
+  assert.equal(grade?.periodGrades.period_101, "94");
+  assert.equal(grade?.remarks, "5.00");
+  assert.equal(portal.managed.checks, 2);
+  assert.deepEqual(portal.queries.map(query => query.studentId), [7n, 18n, 18n]);
+  assert.equal(portal.reads, 1);
+});
+
+test("managed grades require admin access and discard a stale student number or enrollment", async () => {
+  const denied = harness([row()]);
+  denied.managed.allowed = false;
+  await assert.rejects(denied.grades.getManagedStudentGrades(18n), /Admin required/);
+  assert.equal(denied.queries.length, 0);
+  const removed = harness([row()], []);
+  assert.equal(await (await removed.grades.getManagedStudentGrades(18n)).grades[0].result, null);
+  const changed = harness([row()], [row()], (url, number, mapping) => {
+    changed.managed.student.studentNumber = "0099";
+    return sampleClasswork(url, number, mapping);
+  });
+  assert.equal(await (await changed.grades.getManagedStudentGrades(18n)).grades[0].result, null);
+});
+
+test("managed grade archives use student IDs even without a current student number", async () => {
+  const course = row({ status: "locked" });
+  course.archives = [{
+    id: 1n, isCurrent: true, version: 1, source: "excel", lockedAt: new Date(), reopenedAt: null,
+    grades: [student.id, 18n].map(studentId => ({
+      studentId, student, average: null, equivalent: studentId === 18n ? "1.75" : "2.50",
+      notes: null, periods: [], changedFields: [],
+    })),
+  }];
+  const portal = harness([course]);
+  Object.assign(portal.managed.student, { studentNumber: null });
+  const report = await portal.grades.getManagedStudentGrades(18n);
+  assert.equal((await report.grades[0].result)?.remarks, "1.75");
+  assert.equal(portal.reads, 0);
+});
 
 test("My Grades defaults to all years and terms, newest first even when records arrive unsorted", async () => {
   const records = [

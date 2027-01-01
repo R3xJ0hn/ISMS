@@ -1,37 +1,50 @@
 import Link from "next/link";
-import Image from "next/image";
-import { Pencil } from "lucide-react";
 import { notFound } from "next/navigation";
-
-import { AdmissionReviewDetails } from "@/app/(public)/admission/components/review-step";
+import { Pencil } from "lucide-react";
 import { PortalFormPage } from "@/components/portal/page-header";
+import { StudentDetails, StudentProfile } from "@/components/portal/student-details";
+import { StudentRecordSections, type StudentRecordQuery } from "@/components/portal/student-record";
 import { Button } from "@/components/ui/button";
 import { getManagedStudentApplication, getStudentProfileImage } from "@/lib/admission/managed-students";
-import { serializeAdmittedStudent } from "@/lib/admission/records";
-import { formatStudentName } from "@/lib/utils";
+import { getApplicationStatusLabel } from "@/lib/admission/status";
 
-export default async function StudentDetailsPage({ params }: { params: Promise<{ applicationId: string }> }) {
+export default async function StudentDetailsPage({ params, searchParams }: {
+  params: Promise<{ applicationId: string }>;
+  searchParams?: Promise<StudentRecordQuery>;
+}) {
   const application = await getManagedStudentApplication((await params).applicationId, { approvedOnly: false });
   if (!application) notFound();
-  const userImage = await getStudentProfileImage(application.student);
+
   const approved = application.applicationStatus === "approved";
+  const [userImage, query] = await Promise.all([getStudentProfileImage(application.student), searchParams]);
 
   return (
     <PortalFormPage
-      label="Manage Students" title={formatStudentName(application.student)}
-      description={`Student number: ${application.student.studentNumber ?? "Pending"} · ${application.student.studentStatus}`}
-      backHref={approved ? "/portal/students" : "/portal/admission"} backLabel={approved ? "Back to students" : "Back to admissions"}
+      className="p-3 pt-0 md:p-4 md:pt-0"
+      label={approved ? "Manage Students" : "Admissions"}
+      title={query?.tab === "grades" ? "Student grades" : "Student details"}
+      description={`Application #${application.id} · ${getApplicationStatusLabel(application.applicationStatus)}`}
+      backHref={approved ? "/portal/students" : "/portal/admission"}
+      backLabel={approved ? "Back to students" : "Back to admissions"}
+      inlineActions
       headerActions={
-        <Button asChild className="w-fit">
-          <Link href={approved ? `/portal/students/${application.id}/edit` : `/portal/admission/${application.id}/edit`}><Pencil aria-hidden="true" />Edit student</Link>
+        <Button asChild className="max-sm:size-9 max-sm:p-0">
+          <Link title="Edit student" href={approved ? `/portal/students/${application.id}/edit` : `/portal/admission/${application.id}/edit`}>
+            <Pencil aria-hidden="true" /><span className="max-sm:sr-only">Edit student</span>
+          </Link>
         </Button>
       }
     >
-      {userImage ? <div className="flex items-center gap-4 rounded-lg border border-border bg-card p-5">
-        <Image src={userImage} alt={`${formatStudentName(application.student)}'s photo`} width={80} height={80} unoptimized className="size-20 rounded-full border border-border object-cover" />
-        <p className="text-sm font-medium text-foreground">Student photo</p>
-      </div> : null}
-      <AdmissionReviewDetails form={serializeAdmittedStudent(application).reviewForm} showConsent={false} showHeading={false} recordLabel="Student record" className="max-h-none" />
+      <div className="@container mx-auto w-full min-w-0 max-w-7xl">
+        <StudentRecordSections
+          studentId={application.student.id}
+          href={`/portal/students/${application.id}`}
+          query={query}
+          details={<StudentDetails application={application} />}
+        >
+          <StudentProfile application={application} userImage={userImage} />
+        </StudentRecordSections>
+      </div>
     </PortalFormPage>
   );
 }

@@ -52,10 +52,43 @@ export function sanitizeInputText(value: unknown, { preserveLineBreaks = false }
     : text.replace(/\s+/gu, " ").trim();
 }
 
-/** Capitalize word initials without losing acronyms or intentional internal capitalization. */
+// Keep familiar abbreviations in labels, without treating every uppercase word as an acronym.
+const labelAcronyms = new Set([
+  "ACT", "AI", "AM", "BSCS", "BSIT", "CHED", "CSS", "DCSA", "HTML", "ICT", "IT",
+  "JHS", "NCR", "OJT", "PE", "PM", "SHS", "SQL", "STEM", "TESDA", "TVL",
+]);
+
+function capitalizeWords(value: unknown, kind: "name" | "label" | "shortLabel") {
+  return sanitizeInputText(value).replace(/https?:\/\/\S+|(?<!\S)[^\s@]+@[^\s@]+|\p{L}[\p{L}\p{M}]*/giu, (word, index: number, text: string) => {
+    if (word.includes("://")) return word;
+    if (word.includes("@")) return word.toLowerCase();
+    if (kind === "shortLabel" && word === word.toUpperCase()) return word;
+    if (kind === "label" && labelAcronyms.has(word)) return word;
+    if (/['’]/.test(text[index - 1]) && /^(s|t|re|ve|ll|d)$/i.test(word)) return word.toLowerCase();
+    if (/\d/.test(text[index - 1]) && /^(st|nd|rd|th)$/i.test(word)) return word.toLowerCase();
+    // Preserve intentional capitals such as McDonald and DeLaCruz.
+    if (/^\p{Lu}\p{Ll}+(?:\p{Lu}\p{Ll}+)+$/u.test(word)) return word;
+    return word.toLowerCase().replace(/^\p{L}/u, (letter) => letter.toUpperCase());
+  });
+}
+
 export function capitalizeInputText(value: unknown) {
-  return sanitizeInputText(value).replace(/(^|[^\p{L}\p{M}])([\p{L}])/gu,
-    (_match, prefix: string, letter: string) => prefix + letter.toUpperCase());
+  return capitalizeWords(value, "label");
+}
+
+export function capitalizePersonName(value: unknown) {
+  return capitalizeWords(value, "name");
+}
+
+export function normalizeSuffix(value: unknown) {
+  const suffix = nullableInputText(value);
+  if (!suffix) return null;
+  return /^(?:i{1,3}|iv|vi{0,3}|ix|x)\.?$/i.test(suffix) ? suffix.toUpperCase() : capitalizePersonName(suffix);
+}
+
+/** Short school names and section codes can be institution-specific acronyms. */
+export function capitalizeShortLabel(value: unknown) {
+  return capitalizeWords(value, "shortLabel");
 }
 
 export function normalizeName(value: unknown) {
@@ -169,9 +202,10 @@ export function formatProgramType(programType: string) {
 
 export function getDeviceLabel(userAgent: string | null) {
   if (!userAgent) return "Unknown device";
-  if (/iphone|ipad|android|mobile/i.test(userAgent)) return "Mobile browser";
-  if (/windows|macintosh|linux/i.test(userAgent)) return "Desktop browser";
-  return "Browser";
+  if (/ipad|tablet/i.test(userAgent)) return "Tablet";
+  if (/iphone|android|mobile/i.test(userAgent)) return "Mobile";
+  if (/windows|macintosh|linux|cros/i.test(userAgent)) return "Desktop";
+  return "Other";
 }
 
 export function optionalText(value: string) {
@@ -217,6 +251,10 @@ const dateTimeFormatter = new Intl.DateTimeFormat("en-US", {
 
 const dateFormatter = new Intl.DateTimeFormat("en-US", {
   month: "short", day: "numeric", year: "numeric", timeZone: "UTC",
+});
+
+const manilaDateFormatter = new Intl.DateTimeFormat("en", {
+  year: "numeric", month: "numeric", day: "numeric", timeZone: "Asia/Manila",
 });
 
 const schoolYearFormatter = new Intl.DateTimeFormat("en", {
@@ -267,6 +305,19 @@ function parseDisplayDate(value: DisplayDate) {
 export function formatDate(value: DisplayDate) {
   const date = parseDisplayDate(value);
   return date ? dateFormatter.format(date) : "Not provided";
+}
+
+/** Count completed years using the saved calendar birth date and today's date in Manila. */
+export function formatAge(birthDate: Date | null, referenceDate = new Date()) {
+  if (!birthDate || !Number.isFinite(birthDate.getTime())) return "Not provided";
+  const { year, month, day } = Object.fromEntries(
+    manilaDateFormatter.formatToParts(referenceDate).map(({ type, value }) => [type, Number(value)]),
+  );
+  const birthMonth = birthDate.getUTCMonth() + 1;
+  const beforeBirthday = month < birthMonth || (month === birthMonth && day < birthDate.getUTCDate());
+  const years = year - birthDate.getUTCFullYear() - (beforeBirthday ? 1 : 0);
+  if (years < 0) return "Not provided";
+  return `${years} ${years === 1 ? "year" : "years"} old`;
 }
 
 /** Portal and email timestamps: Nov 9, 2026, 3:25 PM in Philippine time. */

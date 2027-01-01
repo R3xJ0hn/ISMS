@@ -3,28 +3,55 @@
 import { useState, useTransition, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ChevronDown, Download, GraduationCap, LoaderCircle, RefreshCw, SlidersHorizontal, X } from "lucide-react";
+import { ArrowLeft, ChevronDown, Download, GraduationCap, LoaderCircle, MessageSquareText, RefreshCw, SlidersHorizontal, X } from "lucide-react";
+import { Popover } from "radix-ui";
 
 import type { GradeFilters, StudentGradesReport } from "@/lib/classes/student-grades";
+import { useClassroomTheme } from "@/components/classroom/classroom-theme";
 import { usePortalToast } from "@/components/portal/toasts";
 import { GradesTableSkeleton } from "@/components/portal/grades-table-skeleton";
 
 type FilterOptions = Pick<StudentGradesReport, "schoolYears" | "terms" | "subjects">;
 type GradesViewProps = GradeFilters & FilterOptions & {
-  canDownload: boolean;
-  displayName: string;
-  studentNumber: string | null;
+  href: string;
+  subjectCount: number;
+  profile?: { displayName: string; studentNumber: string | null };
   children: ReactNode;
 };
 
 const buttonClass = "inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-lg border bg-card px-3 text-sm font-medium shadow-xs transition hover:border-violet-300 hover:text-violet-800 dark:hover:text-violet-200 focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60";
 
-function gradeSearch({ schoolYear, term, classId }: GradeFilters) {
-  const query = new URLSearchParams();
+export function GradeNote({ subject, note }: { subject: string; note: string }) {
+  const theme = useClassroomTheme();
+  return (
+    <Popover.Root>
+      <Popover.Trigger type="button" aria-label={`Teacher’s note for ${subject}`} title="Teacher’s note"
+        className="-my-1 hidden size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring @2xl:inline-flex">
+        <MessageSquareText aria-hidden="true" className="size-4" />
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content aria-label={`Teacher’s note for ${subject}`} align="start" sideOffset={5} collisionPadding={12}
+          className={`${theme} z-50 max-h-[var(--radix-popover-content-available-height)] w-80 max-w-[calc(100vw-1.5rem)] overflow-auto rounded-xl border bg-popover p-4 text-sm text-popover-foreground shadow-lg`}>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-semibold">Teacher’s note</h3>
+            <Popover.Close aria-label="Close note" className="rounded p-1 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring">
+              <X aria-hidden="true" className="size-4" />
+            </Popover.Close>
+          </div>
+          <p className="mt-2 leading-6 whitespace-pre-wrap wrap-anywhere">{note}</p>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
+
+function gradeHref(href: string, { schoolYear, term, classId }: GradeFilters) {
+  const [path, search] = href.split("?");
+  const query = new URLSearchParams(search);
   if (schoolYear) query.set("schoolYear", schoolYear);
   if (term) query.set("term", term);
   if (classId) query.set("classId", classId);
-  return query.size ? `?${query}` : "";
+  return query.size ? `${path}?${query}` : path;
 }
 
 function Filter({
@@ -123,7 +150,7 @@ function GradeFilterForm({
 }
 
 export function GradesView({
-  term, schoolYear, classId, canDownload, displayName, studentNumber, children, ...options
+  term, schoolYear, classId, href, subjectCount, profile, children, ...options
 }: GradesViewProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -138,13 +165,13 @@ export function GradesView({
   function changeFilters(next: GradeFilters) {
     setOpen(false);
     if (next.schoolYear === schoolYear && next.term === term && next.classId === classId) return;
-    startTransition(() => router.push(`/portal/grades${gradeSearch(next)}`, { scroll: false }));
+    startTransition(() => router.push(gradeHref(href, next), { scroll: false }));
   }
 
   async function downloadGrades() {
     setDownloading(true);
     try {
-      const response = await fetch(`/portal/grades/pdf${gradeSearch({ schoolYear, term, classId })}`, { cache: "no-store" });
+      const response = await fetch(gradeHref("/portal/grades/pdf", { schoolYear, term, classId }), { cache: "no-store" });
       if (!response.ok || !response.headers.get("content-type")?.startsWith("application/pdf")) {
         notify(response.redirected ? "Sign in again to download your grades." :
           response.status === 409 ? "Your enrollment changed. Refresh grades and try again." :
@@ -166,62 +193,75 @@ export function GradesView({
     }
   }
 
+  const refreshButton = (
+    <button
+      type="button" aria-label="Refresh grades"
+      onClick={() => startRefresh(() => {
+        // Reset the subject boundaries so refreshed grades can stream independently.
+        setRevision(value => value + 1);
+        router.refresh();
+      })}
+      disabled={busy}
+      title="Refresh grades" className={buttonClass}
+    >
+      <RefreshCw className={isRefreshing ? "size-4 motion-safe:animate-spin" : "size-4"} aria-hidden="true" />
+      <span className="hidden sm:inline">Refresh grades</span>
+    </button>
+  );
+
   return (
     <>
-      <header className="mb-3">
-        <Link
-          href="/portal/classroom"
-          className="inline-flex items-center gap-1.5 rounded text-xs font-medium text-muted-foreground hover:text-violet-700 dark:hover:text-violet-200 focus-visible:outline-2 focus-visible:outline-ring"
-        >
-          <ArrowLeft className="size-3.5" aria-hidden="true" />
-          All classes
-        </Link>
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">My grades</h1>
-          <div className="flex items-center gap-2">
-            {canDownload && (
-              <button type="button" className={buttonClass} disabled={busy} onClick={downloadGrades}
-                title={active ? "Download filtered grades as PDF" : "Download all grades as PDF"}
-                aria-label={downloading ? "Preparing PDF" : "Download PDF"}>
-                {downloading ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : <Download className="size-4" aria-hidden="true" />}
-                <span>{downloading ? "Preparing…" : <><span className="hidden sm:inline">Download </span>PDF</>}</span>
-              </button>
-            )}
-            <button
-              type="button" aria-label="Refresh grades"
-              onClick={() => startRefresh(() => {
-                // Reset the subject boundaries so refreshed grades can stream independently.
-                setRevision(value => value + 1);
-                router.refresh();
-              })}
-              disabled={busy}
-              className={buttonClass}
-            >
-              <RefreshCw className={isRefreshing ? "size-4 motion-safe:animate-spin" : "size-4"} aria-hidden="true" />
-              <span className="hidden sm:inline">Refresh grades</span>
-            </button>
+      {profile && (
+        <header className="mb-3">
+          <Link
+            href="/portal/classroom"
+            className="inline-flex items-center gap-1.5 rounded text-xs font-medium text-muted-foreground hover:text-violet-700 dark:hover:text-violet-200 focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            <ArrowLeft className="size-3.5" aria-hidden="true" />
+            All classes
+          </Link>
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+            <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">My grades</h1>
+            <div className="flex items-center gap-2">
+              {subjectCount > 0 && (
+                <button type="button" className={buttonClass} disabled={busy} onClick={downloadGrades}
+                  title={active ? "Download filtered grades as PDF" : "Download all grades as PDF"}
+                  aria-label={downloading ? "Preparing PDF" : "Download PDF"}>
+                  {downloading ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : <Download className="size-4" aria-hidden="true" />}
+                  <span>{downloading ? "Preparing…" : <><span className="hidden sm:inline">Download </span>PDF</>}</span>
+                </button>
+              )}
+              {refreshButton}
+            </div>
           </div>
-        </div>
-      </header>
+        </header>
+      )}
 
       <section
         aria-label="Student grade record"
-        className="sticky top-16 z-30 -mx-3 mb-3 bg-background px-3 py-2"
+        className={profile ? "sticky top-16 z-30 -mx-3 mb-3 bg-background px-3 py-2" : "mb-4"}
       >
-        <div className="max-h-[calc(100dvh-5rem)] min-w-0 overflow-y-auto rounded-2xl border border-border/80 bg-card px-3 py-3 shadow-xs sm:px-5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-3">
-              <span className="hidden size-10 shrink-0 place-items-center rounded-xl bg-violet-100/80 text-violet-700 sm:grid dark:bg-violet-400/15 dark:text-violet-300">
-                <GraduationCap className="size-6" aria-hidden="true" />
-              </span>
-              <div className="min-w-0">
-                <h2 className="text-sm font-semibold wrap-anywhere sm:text-base">{displayName}</h2>
-                <p className="mt-0.5 text-xs text-muted-foreground tabular-nums wrap-anywhere">
-                  Student No. {studentNumber ?? "Not assigned"}
-                </p>
+        <div className={profile ? "max-h-[calc(100dvh-5rem)] min-w-0 overflow-y-auto rounded-2xl border border-border/80 bg-card px-3 py-3 shadow-xs sm:px-5" : "min-w-0"}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {profile ? (
+              <div className="flex min-w-0 flex-1 items-center gap-3">
+                <span className="hidden size-10 shrink-0 place-items-center rounded-xl bg-violet-100/80 text-violet-700 sm:grid dark:bg-violet-400/15 dark:text-violet-300">
+                  <GraduationCap className="size-6" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="text-sm font-semibold wrap-anywhere sm:text-base">{profile.displayName}</h2>
+                  <p className="mt-0.5 text-xs text-muted-foreground tabular-nums wrap-anywhere">
+                    Student No. {profile.studentNumber ?? "Not assigned"}
+                  </p>
+                </div>
               </div>
-            </div>
-            <div className="flex shrink-0 items-center gap-1.5">
+            ) : (
+              <h2 className="text-sm font-semibold tabular-nums">
+                {subjectCount} {subjectCount === 1 ? "subject" : "subjects"}
+              </h2>
+            )}
+            <div className="ml-auto flex shrink-0 items-center gap-1.5">
+              {!profile && refreshButton}
               {active > 0 && (
                 <button type="button" aria-label="Clear filters" title="Clear filters"
                   disabled={busy} onClick={() => changeFilters({ schoolYear: "", term: "", classId: "" })}

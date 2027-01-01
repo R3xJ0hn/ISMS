@@ -5,6 +5,7 @@ import { ApplicationStatus } from "@/lib/generated/prisma/enums";
 import { parseRecordId } from "@/lib/utils";
 import { getPortalAdmissionOptions } from "@/lib/portal/admission-options";
 import { getAdmissionLastSchools } from "./catalog";
+import { getApplicationStatusLabel } from "./status";
 import { admittedStudentInclude, serializeAdmittedStudent } from "./records";
 import { prisma } from "@/lib/prisma";
 import { getUserForProfile, ProfileIdentityError } from "@/lib/users/profiles";
@@ -52,6 +53,7 @@ export async function getStudentEditor(applicationId: string, source: "students"
   ]);
   return {
     student: { ...serializeAdmittedStudent(application), userImage },
+    admissionStatus: getApplicationStatusLabel(application.applicationStatus),
     options,
     currentSchoolVerified: application.lastSchool?.verificationStatus === "verified",
     lastSchools: lastSchools.schools,

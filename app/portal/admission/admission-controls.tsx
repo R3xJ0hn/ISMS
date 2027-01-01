@@ -1,112 +1,84 @@
 "use client";
 
-import { useActionState, useOptimistic, useRef, useTransition } from "react";
-
-import {
-  updateApplicationStatusAction,
-  type UpdateApplicationStatusState,
-} from "@/app/portal/admission/actions";
-import { AdmissionSelect } from "@/app/portal/admission/admission-ui";
-import { useActionToast } from "@/components/portal/toasts";
+import { useOptimistic, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { updateApplicationStatusAction } from "./actions";
+import { usePortalToast } from "@/components/portal/toasts";
+import { filterSelectClass } from "@/components/portal/student-columns";
 import { getApplicationStatusLabel } from "@/lib/admission/status";
+import { ApplicationStatus } from "@/lib/generated/prisma/enums";
+import { cn } from "@/lib/utils";
 
-type ApplicationStatusSelectProps = {
+const choices = [ApplicationStatus.updated, ApplicationStatus.reviewing, ApplicationStatus.approved, ApplicationStatus.rejected];
+const statusStyles: Record<string, string> = {
+  updated: "bg-violet-50 text-violet-800",
+  reviewing: "bg-amber-50 text-amber-900",
+  approved: "bg-emerald-50 text-emerald-800",
+  rejected: "bg-rose-50 text-rose-800",
+};
+
+export function ApplicationStatusSelect({ applicationId, name, status }: {
   applicationId: string;
-  status: string;
-  statuses: string[];
-};
-
-export function ApplicationStatusSelect({
-  applicationId,
-  status,
-  statuses,
-}: ApplicationStatusSelectProps) {
-  const formRef = useRef<HTMLFormElement>(null);
-  const [state, formAction, pending] = useActionState(
-    updateApplicationStatusAction,
-    {
-      success: false,
-      message: "",
-      status,
-    } satisfies UpdateApplicationStatusState
-  );
-  useActionToast(state);
-  const committedStatus = state.success || state.message ? state.status : status;
-  const [optimisticStatus, setOptimisticStatus] = useOptimistic(
-    committedStatus,
-    (_currentStatus, nextStatus: string) => nextStatus
-  );
-  const [, startTransition] = useTransition();
+  name: string;
+  status: ApplicationStatus;
+}) {
+  const notify = usePortalToast();
+  const [pending, startTransition] = useTransition();
+  const [selected, setSelected] = useOptimistic<string>(status);
 
   return (
-    <form ref={formRef} action={formAction} className="space-y-1">
-      <input type="hidden" name="applicationId" value={applicationId} />
-      <AdmissionSelect
-        name="applicationStatus"
-        aria-label="Application status"
-        aria-invalid={Boolean(state.message && !state.success && !pending)}
-        value={optimisticStatus}
-        disabled={pending}
-        onChange={(event) => {
-          const nextStatus = event.target.value;
-
-          startTransition(() => {
-            setOptimisticStatus(nextStatus);
-            requestAnimationFrame(() => formRef.current?.requestSubmit());
-          });
-        }}
-        className="w-auto px-2"
-      >
-        {statuses.map((option) => (
-          <option key={option} value={option}>
-            {getApplicationStatusLabel(option)}
-          </option>
-        ))}
-      </AdmissionSelect>
-      {pending ? (
-        <p className="text-xs text-muted-foreground">Saving...</p>
-      ) : null}
-    </form>
+    <select
+      aria-label={`Application status for ${name}`}
+      value={selected}
+      disabled={pending}
+      aria-busy={pending}
+      className={cn(filterSelectClass, "w-26 cursor-pointer border-current/15 font-medium disabled:cursor-wait disabled:opacity-60", statusStyles[selected])}
+      onChange={(event) => {
+        const next = event.currentTarget.value;
+        startTransition(async () => {
+          setSelected(next);
+          const data = new FormData();
+          data.set("applicationId", applicationId);
+          data.set("applicationStatus", next);
+          try {
+            const result = await updateApplicationStatusAction({ success: false, message: "", status }, data);
+            notify(result.message, result.success ? "success" : "error");
+          } catch {
+            notify("Could not update the application. Refresh and try again.", "error");
+          }
+        });
+      }}
+    >
+      {choices.map((value) => (
+        <option key={value} value={value} className="bg-background text-foreground">{getApplicationStatusLabel(value)}</option>
+      ))}
+    </select>
   );
 }
 
-type AdmissionBranchFilterProps = {
-  branches: Array<{
-    id: string;
-    title: string;
-  }>;
+export function AdmissionBranchFilter({ branches, selectedBranchId }: {
+  branches: Array<{ id: string; title: string }>;
   selectedBranchId: string;
-};
-
-export function AdmissionBranchFilter({
-  branches,
-  selectedBranchId,
-}: AdmissionBranchFilterProps) {
-  const formRef = useRef<HTMLFormElement>(null);
-
+}) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [branchId, setBranchId] = useOptimistic(selectedBranchId);
   return (
-    <form ref={formRef} action="/portal/admission" method="get" className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
-      <label
-        htmlFor="branch-filter"
-        className="shrink-0 text-sm font-medium text-foreground"
-      >
-        Branch
-      </label>
-      <AdmissionSelect
-        id="branch-filter"
-        name="branchId"
-        defaultValue={selectedBranchId}
-        onChange={() => formRef.current?.requestSubmit()}
-        className="min-w-0 flex-1 sm:w-auto sm:max-w-64 sm:flex-none"
-      >
-        <option value="">All branches</option>
-        {branches.map((branch) => (
-          <option key={branch.id} value={branch.id}>
-            {branch.title}
-          </option>
-        ))}
-      </AdmissionSelect>
-    </form>
+    <select
+      aria-label="Branch"
+      value={branchId}
+      disabled={pending}
+      className={cn(filterSelectClass, "w-[calc(50%-0.375rem)] @2xl:flex-1 @[54rem]:w-44 @[54rem]:flex-none")}
+      onChange={(event) => {
+        const id = event.currentTarget.value;
+        startTransition(() => {
+          setBranchId(id);
+          router.replace(id ? `/portal/admission?branchId=${encodeURIComponent(id)}` : "/portal/admission", { scroll: false });
+        });
+      }}
+    >
+      <option value="">All branches</option>
+      {branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.title}</option>)}
+    </select>
   );
 }
-

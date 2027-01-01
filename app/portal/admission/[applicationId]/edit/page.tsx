@@ -14,7 +14,8 @@ export default async function EditAdmittedStudentPage({ params }: EditAdmittedSt
   if (!editor) notFound();
 
   return (
-    <PortalFormPage label="Admission" title="Edit Admitted Student" description="Update student, address, guardian, and previous school information."
+    <PortalFormPage label="Admissions" title="Edit admission" description={`Application #${editor.student.applicationId} · ${editor.admissionStatus}`}
+      className="min-w-0 bg-slate-50/70 p-3 md:p-6 md:pb-0"
       backHref="/portal/admission" backLabel="Back to admissions">
       <EditAdmittedStudentForm {...editor} allowIncomplete />
     </PortalFormPage>

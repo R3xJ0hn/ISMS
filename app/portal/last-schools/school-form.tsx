@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { usePortalFormFeedback } from "@/components/portal/toasts";
 import { SchoolType } from "@/lib/generated/prisma/enums";
 import type { LastSchoolFormRecord, LastSchoolFormState } from "@/lib/last-schools/types";
-import { capitalizeInputText, sanitizeInputText } from "@/lib/utils";
+import { capitalizeInputText, capitalizeShortLabel, sanitizeInputText } from "@/lib/utils";
 import { AdmissionSelect } from "../admission/admission-ui";
 import { saveLastSchoolAction } from "./actions";
 
@@ -25,6 +25,7 @@ const fields: { name: FieldName; label: string; required?: boolean; maxLength: n
 ];
 const initialState: LastSchoolFormState = { success: false, message: "" };
 function normalizeField(name: FieldName, value: string) {
+  if (name === "shortName") return capitalizeShortLabel(value);
   return name === "postalCode" ? sanitizeInputText(value) : capitalizeInputText(value);
 }
 

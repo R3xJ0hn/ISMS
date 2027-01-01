@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useId, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
@@ -46,8 +46,24 @@ export function PortalHeaderProvider({ children }: { children: ReactNode }) {
 
 export function PortalHeader() {
   const content = useContext(ContentContext);
+  const headerRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const header = headerRef.current;
+    const container = header?.parentElement;
+    if (!header || !container) return;
+
+    // Page-level sticky content must follow the toolbar even when its actions or title wrap.
+    const measure = () => container.style.setProperty("--portal-header-height", `${header.getBoundingClientRect().height}px`);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(header, { box: "border-box" });
+    return () => {
+      observer.disconnect();
+      container.style.removeProperty("--portal-header-height");
+    };
+  }, []);
   return (
-    <header data-portal-header className="sticky top-0 z-30 flex min-h-20 shrink-0 flex-wrap items-center gap-x-3 gap-y-3 border-b border-border bg-background/95 px-4 py-3 backdrop-blur-sm md:px-6">
+    <header ref={headerRef} data-portal-header className="sticky top-0 z-30 flex min-h-20 shrink-0 flex-wrap items-center gap-x-3 gap-y-3 border-b border-border bg-background/95 px-4 py-3 backdrop-blur-sm md:px-6">
       <div className="flex shrink-0 items-center gap-3 self-start pt-1">
         <SidebarTrigger className="-ml-1" />
         <Separator orientation="vertical" className="h-5 data-[orientation=vertical]:h-5" />
@@ -55,7 +71,7 @@ export function PortalHeader() {
           <Link href={content.backHref} aria-label={content.backLabel ?? "Back"} title={content.backLabel ?? "Back"}><ArrowLeft aria-hidden="true" /></Link>
         </Button>}
       </div>
-      <div className="min-w-0 flex-1 basis-40">
+      <div className={content?.inlineActions && content.backHref ? "min-w-0 flex-1 basis-32" : "min-w-0 flex-1 basis-40"}>
         <h1 className="truncate text-base font-semibold tracking-tight text-foreground md:text-lg" title={content?.title}>{content?.title ?? "Portal"}</h1>
         {content?.description && <p className="mt-0.5 line-clamp-2 text-xs leading-5 text-muted-foreground" title={content.description}>{content.description}</p>}
       </div>

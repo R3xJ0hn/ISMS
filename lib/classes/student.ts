@@ -10,6 +10,7 @@ import {
 import { prisma } from "@/lib/prisma";
 import {
   getCurrentStudent,
+  getManagedGradeStudent,
   studentClassMembershipWhere,
 } from "@/lib/portal/student";
 import { classListOrderBy, compareClassRecords } from "./grouping";
@@ -27,7 +28,7 @@ import {
   getClassPeriodVisibility,
   getVisiblePeriodGrades,
 } from "./period-visibility";
-import { getStudentSpreadsheetErrorMessage } from "./spreadsheet-errors";
+import { getSpreadsheetErrorMessage, getStudentSpreadsheetErrorMessage } from "./spreadsheet-errors";
 import type { Prisma } from "@/lib/generated/prisma/client";
 
 const studentClassSelection = {
@@ -57,20 +58,21 @@ const studentChanged =
 
 type Student = NonNullable<Awaited<ReturnType<typeof getCurrentStudent>>>;
 type RecordEntry = { row: StudentAssignedClass; result: StudentClassworkResult };
+type GradeViewer = "student" | "admin";
 
-async function loadRecords(studentId: bigint, filter: Prisma.ClassWhereInput) {
+async function loadRecords(studentId: bigint, filter: Prisma.ClassWhereInput, viewer: GradeViewer = "student") {
   const rows = await prisma.class.findMany({
-    where: { ...studentClassMembershipWhere(studentId), ...filter },
+    where: { ...studentClassMembershipWhere(studentId, viewer), ...filter },
     select: { ...studentClassSelection, archives: archiveWithGrades(studentId) },
     orderBy: classListOrderBy,
   });
   return rows.sort(compareClassRecords);
 }
 
-function requestKey(row: StudentClassInfo, number: string | null) {
+function requestKey(row: StudentClassInfo, number: string | null, viewer: GradeViewer = "student") {
   if (!number || row.archives.length || row.status === "locked") return null;
   const sheetId = row.spreadsheetUrl && getSpreadsheetId(row.spreadsheetUrl);
-  const calendar = getClassCalendar(row);
+  const calendar = getClassCalendar(row, viewer);
   return sheetId && calendar.periods.some(p => p.visible)
     ? JSON.stringify([sheetId, number, calendarVersion(calendar)])
     : null;
@@ -84,8 +86,8 @@ async function readSheet(row: StudentClassInfo, number: string, gradesOnly = fal
   }
 }
 
-async function recheckStudent(student: Student) {
-  const current = await getCurrentStudent();
+async function recheckStudent(student: Student, viewer: GradeViewer = "student") {
+  const current = viewer === "admin" ? await getManagedGradeStudent(student.id) : await getCurrentStudent();
   return current?.id === student.id && current.studentNumber?.trim() === student.studentNumber?.trim()
     ? current : null;
 }
@@ -96,8 +98,9 @@ function studentRecord(
   student: Student,
   original?: StudentClassInfo,
   response?: StudentClassworkResult,
+  viewer: GradeViewer = "student",
 ): RecordEntry {
-  const calendar = getClassCalendar(row);
+  const calendar = getClassCalendar(row, viewer);
   const id = student.id, number = student.studentNumber?.trim();
   let result: StudentClassworkResult;
   if (!calendar.periods.some((p) => p.visible))
@@ -116,13 +119,13 @@ function studentRecord(
   else if (!row.spreadsheetUrl)
     result = {
       success: false,
-      message: "Your teacher has not connected this class spreadsheet yet.",
+      message: "No spreadsheet is connected to this class yet.",
     };
   else if (!number)
     result = {
       success: false,
       message:
-        "Your student number is not available yet. Contact the registrar.",
+        "A student number is required to retrieve grades from the class spreadsheet.",
     };
   else if (
     !original ||
@@ -141,15 +144,16 @@ function studentRecord(
     else if (!response.success)
       result = {
         success: false,
-        message:
-          getStudentSpreadsheetErrorMessage(response.code) ?? unavailable,
+        message: viewer === "admin"
+          ? getSpreadsheetErrorMessage(response.code) ?? "Unable to load this grade. Check the class spreadsheet and student number."
+          : getStudentSpreadsheetErrorMessage(response.code) ?? unavailable,
         ...(response.code ? { code: response.code } : {}),
       };
     else if (response.record.studentNumber.trim() !== number)
       result = {
         success: false,
         message:
-          "Your spreadsheet record cannot be matched safely. Contact your teacher.",
+          "The spreadsheet record does not match the enrolled student number.",
       };
     else {
       const visibility = getClassPeriodVisibility(calendar);
@@ -202,25 +206,29 @@ export async function getStudentRecordReport(options: { classId?: bigint; ongoin
 }
 
 /** Fetch enrollment and current archive labels only. No historical grades or Google reads here. */
-export async function getStudentGradeIndex() {
-  const student = await getCurrentStudent();
+export async function getStudentGradeIndex(managedStudentId?: bigint) {
+  const viewer = managedStudentId === undefined ? "student" : "admin";
+  const student = managedStudentId === undefined ? await getCurrentStudent() : await getManagedGradeStudent(managedStudentId);
   const rows = student ? await prisma.class.findMany({
-    where: studentClassMembershipWhere(student.id),
+    where: studentClassMembershipWhere(student.id, viewer),
     select: studentClassSelection,
     orderBy: classListOrderBy,
   }) : [];
-  return { student, rows: rows.sort(compareClassRecords) };
+  return {
+    student, viewer, rows: rows.sort(compareClassRecords),
+    load: (selected: StudentClassInfo[]) => student && loadStudentGrades(student, selected, viewer),
+  } as const;
 }
 
 /** One promise per class, with a shared read for matching spreadsheets and a separate
  * database read for published grades. A slow sheet never holds up an unrelated result. */
-export function loadStudentGrades(student: Student, rows: StudentClassInfo[]) {
+function loadStudentGrades(student: Student, rows: StudentClassInfo[], viewer: GradeViewer) {
   const number = student.studentNumber?.trim() || null;
   const pending = new Map(rows.map(row => [row.id, Promise.withResolvers<RecordEntry | null>()]));
   const sheets = new Map<string, StudentClassInfo[]>();
   const archived: StudentClassInfo[] = [];
   for (const row of rows) {
-    const key = requestKey(row, number);
+    const key = requestKey(row, number, viewer);
     if (key) {
       const group = sheets.get(key) ?? [];
       group.push(row);
@@ -228,7 +236,7 @@ export function loadStudentGrades(student: Student, rows: StudentClassInfo[]) {
     } else if (row.archives.length) {
       archived.push(row);
     } else {
-      pending.get(row.id)!.resolve(studentRecord({ ...row, archives: [] }, student, row));
+      pending.get(row.id)!.resolve(studentRecord({ ...row, archives: [] }, student, row, undefined, viewer));
     }
   }
 
@@ -236,8 +244,8 @@ export function loadStudentGrades(student: Student, rows: StudentClassInfo[]) {
     try {
       const response = live ? await readSheet(group[0], number!, true) : undefined;
       const [current, latest] = await Promise.all([
-        live ? recheckStudent(student) : student,
-        loadRecords(student.id, { id: { in: group.map(row => row.id) } }),
+        live ? recheckStudent(student, viewer) : student,
+        loadRecords(student.id, { id: { in: group.map(row => row.id) } }, viewer),
       ]);
       const byId = new Map(latest.map(row => [row.id, row]));
       for (const original of group) {
@@ -248,7 +256,7 @@ export function loadStudentGrades(student: Student, rows: StudentClassInfo[]) {
           continue;
         }
         try {
-          target.resolve(studentRecord(withOfficialGrades(row), current, original, response));
+          target.resolve(studentRecord(withOfficialGrades(row), current, original, response, viewer));
         } catch (error) {
           target.reject(error);
         }

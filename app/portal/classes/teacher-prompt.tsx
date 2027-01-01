@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
 import { UserPlus } from "lucide-react";
+import { PortalFormPage } from "@/components/portal/page-header";
 import { Button } from "@/components/ui/button";
 
 export async function AddTeacherPrompt() {
@@ -13,5 +14,14 @@ export async function AddTeacherPrompt() {
       </p>
       {role === "superAdmin" && <Button asChild className="mt-4"><Link href="/portal/employees/new"><UserPlus aria-hidden="true" />Add employee</Link></Button>}
     </section>
+  );
+}
+
+export function ClassFormUnavailable({ title }: { title: string }) {
+  return (
+    <PortalFormPage label="Classes" title={title} description="Add a teacher to continue."
+      backHref="/portal/classes" backLabel="Back to classes">
+      <AddTeacherPrompt />
+    </PortalFormPage>
   );
 }

@@ -6,12 +6,12 @@ export const PortalPageHeader = PortalPageHeading;
 type PortalPageHeaderProps = ComponentProps<typeof PortalPageHeader>;
 
 /** Common shell for create, edit and assignment pages. Feature pages retain their own data loading. */
-export function PortalFormPage({ label, title, description, backHref, backLabel, headerActions, className, children }:
+export function PortalFormPage({ label, title, description, backHref, backLabel, headerActions, inlineActions, className, children }:
   PortalPageHeaderProps & { backHref: string; backLabel: string; headerActions?: ReactNode; className?: string }
 ) {
   return (
     <main className={cn("flex flex-1 flex-col gap-6 p-4 md:p-6", className)}>
-      <PortalPageHeader label={label} title={title} description={description} backHref={backHref} backLabel={backLabel}>{headerActions}</PortalPageHeader>
+      <PortalPageHeader label={label} title={title} description={description} backHref={backHref} backLabel={backLabel} inlineActions={inlineActions}>{headerActions}</PortalPageHeader>
       {children}
     </main>
   );

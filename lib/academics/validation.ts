@@ -53,13 +53,6 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-function academicLabel(value: string) {
-  return capitalizeInputText(value).replace(
-    /(\d)(St|Nd|Rd|Th)\b/g,
-    (_match, digit: string, suffix: string) => digit + suffix.toLowerCase(),
-  );
-}
-
 export function parseScheme(
   raw: unknown,
 ):
@@ -72,7 +65,7 @@ export function parseScheme(
     !Array.isArray(raw.terms)
   )
     return invalid("Enter a scheme name and its terms.");
-  const name = academicLabel(raw.name);
+  const name = capitalizeInputText(raw.name);
   if (!name || name.length > 120)
     return invalid("Use a scheme name between 1 and 120 characters.");
   if (raw.terms.length < 1 || raw.terms.length > 6)
@@ -86,7 +79,7 @@ export function parseScheme(
       !Array.isArray(term.periods)
     )
       return invalid("Check each term and its grading periods.");
-    const termName = academicLabel(term.name);
+    const termName = capitalizeInputText(term.name);
     if (!termName || termName.length > 80 || names.has(termName.toLowerCase()))
       return invalid("Term names must be unique and use 1–80 characters.");
     names.add(termName.toLowerCase());
@@ -107,7 +100,7 @@ export function parseScheme(
         return invalid(
           "Enter a label and worksheet name for every grading period.",
         );
-      const periodName = academicLabel(period.name);
+      const periodName = capitalizeInputText(period.name);
       // Worksheet names must retain exact case, spacing and punctuation used in Sheets.
       const worksheetName = sanitizeInputText(period.worksheetName);
       if (

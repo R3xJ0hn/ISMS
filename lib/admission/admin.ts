@@ -1,5 +1,5 @@
-import { guardianLinkSelect, lastSchoolSelect } from "./records";
-import { randomUUID } from "node:crypto";
+import { admittedStudentInclude, guardianLinkSelect, lastSchoolSelect, studentProfileFromRecord } from "./records";
+import { createHmac, randomUUID } from "node:crypto";
 
 import { revalidatePath, revalidateTag } from "next/cache";
 import * as XLSX from "xlsx";
@@ -12,7 +12,6 @@ import {
   ApplicantType,
   ApplicationStatus,
   type ApplicantType as ApplicantTypeValue,
-  CivilStatus,
   Gender,
   SchoolType,
   StudentStatus,
@@ -20,14 +19,17 @@ import {
 } from "@/lib/generated/prisma/enums";
 import { Prisma } from "@/lib/generated/prisma/client";
 import { parseDateInput, validateEmail, validatePhone, validateSchoolYear } from "@/lib/validation";
-import { addressDataFromProfile, guardianDataFromProfile, lastSchoolFieldsFromRecord, normalizeStudentUpdateInput, studentDataFromProfile, studentUpdateFields } from "./student-fields";
+import {
+  activeStudentProfileFields, addressDataFromProfile, guardianDataFromProfile, lastSchoolFieldsFromRecord,
+  readStudentEditFields, studentDataFromProfile, studentEditRequirements, studentUpdateFields, validateStudentEdit, type StudentEditErrors,
+} from "./student-fields";
 import { saveStudentAddress, saveStudentGuardian } from "./student-relations";
 import { hasCompleteLastSchoolIdentity } from "./last-school-identity";
 import { resolveLastSchool, runLastSchoolTransaction } from "./last-school-store";
 import { prisma } from "@/lib/prisma";
 import { cleanupProfileImage, prepareProfileImage } from "@/lib/users/profile-image";
 import { getUserForProfile, ProfileIdentityError, type UserIdentity } from "@/lib/users/profiles";
-import { capitalizeInputText, normalizeEmail, normalizeHeader, nullableInputText, sanitizeInputText, enumIncludes, parseId, parseRecordId, readFormFields, readFormText, formatDateInput, literalInsensitiveEquality } from "@/lib/utils";
+import { capitalizeInputText, capitalizePersonName, normalizeEmail, normalizeHeader, normalizeSuffix, sanitizeInputText, enumIncludes, parseId, parseRecordId, readFormText, readSingleFormValue, formatDateInput, literalInsensitiveEquality } from "@/lib/utils";
 
 export type AddAdmittedStudentState = {
   success: boolean;
@@ -35,8 +37,26 @@ export type AddAdmittedStudentState = {
   fieldErrors?: { image?: string };
 };
 
-export type EditAdmittedStudentState = AddAdmittedStudentState;
-export type BulkAdmitStudentsState = AddAdmittedStudentState;
+export type EditAdmittedStudentState = AddAdmittedStudentState & { fieldErrors?: StudentEditErrors };
+type BulkStudentRow = {
+  rowNumber: number;
+  studentNumber: string;
+  firstName: string;
+  middleName: string | null;
+  lastName: string;
+  suffix: string | null;
+  email: string;
+  birthDate: Date | null;
+  gender: Gender | null;
+  studentStatus: StudentStatus;
+};
+
+export type BulkAdmitStudentsState = {
+  success: boolean;
+  message: string;
+  preview?: { verification: string; rows: BulkStudentRow[] };
+  errors?: string[];
+};
 export type UpdateApplicationStatusState = {
   success: boolean;
   message: string;
@@ -52,7 +72,22 @@ const initialState = {
   message: "",
 } satisfies AddAdmittedStudentState;
 
-class StudentAccountEditError extends Error {}
+class StudentAccountEditError extends Error {
+  readonly fieldErrors?: StudentEditErrors;
+  constructor(message: string, field?: keyof StudentEditErrors | StudentEditErrors) {
+    super(message);
+    this.fieldErrors = typeof field === "string" ? { [field]: message } : field;
+  }
+}
+
+function invalidStudentFields(fieldErrors: StudentEditErrors) {
+  const issues = Object.values(fieldErrors);
+  return {
+    success: false as const,
+    message: issues.length === 1 ? issues[0] : `Check the ${issues.length} highlighted fields.`,
+    fieldErrors,
+  };
+}
 
 function newStudentStatus(form: FormData) {
   const type = readFormText(form, "recordType") || "regular";
@@ -82,13 +117,13 @@ async function syncStudentAccountEmail(transaction: Prisma.TransactionClient, st
       select: { id: true, email: true, role: true, sessionVersion: true },
     }) : [],
   ]);
-  if (duplicateStudent) throw new StudentAccountEditError("Another student already uses this email address. Choose a different email.");
+  if (duplicateStudent) throw new StudentAccountEditError("Another student already uses this email address. Choose a different email.", "email");
   if (accounts.length > 1 || (accounts[0] && accounts[0].role !== UserRole.student)) {
     throw new StudentAccountEditError("The student's email is linked to conflicting portal records. Resolve the account conflict before saving.");
   }
   const account = accounts[0];
   if (!email) {
-    if (account) throw new StudentAccountEditError("Keep the email linked to the existing student account.");
+    if (account) throw new StudentAccountEditError("Keep the email linked to the existing student account.", "email");
     return { emailChanged: false, accountId: null };
   }
   if (account) {
@@ -103,7 +138,7 @@ async function syncStudentAccountEmail(transaction: Prisma.TransactionClient, st
     where: { email: literalInsensitiveEquality(email), ...(account ? { NOT: { id: account.id } } : {}) },
     select: { id: true },
   });
-  if (duplicateAccount) throw new StudentAccountEditError("Another portal account already uses this email address. Choose a different email.");
+  if (duplicateAccount) throw new StudentAccountEditError("Another portal account already uses this email address. Choose a different email.", "email");
   if (!account || previous === email) return { emailChanged: false, accountId: account?.id ?? null };
 
   const updated = await transaction.user.updateMany({
@@ -129,9 +164,13 @@ async function validateProgramSelection(
   missingMessage = "Select a valid branch, program, and academic level.",
 ) {
   const [branch, program] = await getAdminProgramSelection(branchId, programId);
-  if (!branch || !program) return { success: false as const, message: missingMessage };
+  if (!branch || !program) return {
+    success: false as const,
+    message: missingMessage,
+    fieldErrors: { ...(!branch && { branchId: "Choose an available branch." }), ...(!program && { programId: "Choose an available program." }) },
+  };
   if (level && !isAcademicLevelAllowedForProgram(program.programType, level.value)) {
-    return { success: false as const, message: "Select an academic level that matches the program type." };
+    return invalidStudentFields({ academicLevel: "Select an academic level that matches the program type." });
   }
   return { success: true as const, branch, program };
 }
@@ -203,7 +242,7 @@ function parseExcelDate(value: unknown) {
   );
 }
 
-function getStudentUniqueConstraintMessage(error: unknown) {
+function getStudentUniqueConstraintError(error: unknown) {
   if (
     !(error instanceof Prisma.PrismaClientKnownRequestError) ||
     error.code !== "P2002"
@@ -211,31 +250,30 @@ function getStudentUniqueConstraintMessage(error: unknown) {
     return null;
   }
 
-  const target = Array.isArray(error.meta?.target)
-    ? error.meta.target.map(String)
-    : [String(error.meta?.target ?? "")];
+  const adapterError = error.meta?.driverAdapterError as { cause?: { constraint?: { fields?: string[] } } } | undefined;
+  const fields = error.meta?.target ?? adapterError?.cause?.constraint?.fields;
+  const target = Array.isArray(fields) ? fields.map(String) : [String(fields ?? "")];
 
   if (
     target.some((field) =>
       ["student_number", "studentNumber"].some((name) => field.includes(name))
     )
   ) {
-    return "A student with that student number already exists.";
+    return new StudentAccountEditError("A student with that student number already exists.", "studentNumber");
   }
 
   if (target.some((field) => field.includes("email"))) {
-    return "A student with that email already exists.";
+    return new StudentAccountEditError("A student with that email already exists.", "email");
   }
 
-  return "A student with that student number or email already exists.";
+  return new StudentAccountEditError("A student with that student number or email already exists.");
 }
 
 function studentSaveFailure(error: unknown, action: "add" | "update") {
-  if (error instanceof StudentAccountEditError || error instanceof ProfileIdentityError || error instanceof EnrollmentError) {
-    return { success: false as const, message: error.message };
-  }
-  const message = getStudentUniqueConstraintMessage(error);
-  if (message) return { success: false as const, message };
+  const issue = error instanceof StudentAccountEditError || error instanceof ProfileIdentityError || error instanceof EnrollmentError
+    ? error : getStudentUniqueConstraintError(error);
+  if (issue instanceof StudentAccountEditError && issue.fieldErrors) return invalidStudentFields(issue.fieldErrors);
+  if (issue) return { success: false as const, message: issue.message };
   console.error(`Failed to ${action} admitted student.`, error);
   return { success: false as const, message: `We could not ${action} the student right now.` };
 }
@@ -282,8 +320,8 @@ export async function addAdmittedStudentAction(
   const historical = studentStatus !== "Active";
   const studentNumber = sanitizeInputText(readFormText(formData, "studentNumber"));
   const email = normalizeEmail(readFormText(formData, "email"));
-  const firstName = capitalizeInputText(readFormText(formData, "firstName"));
-  const lastName = capitalizeInputText(readFormText(formData, "lastName"));
+  const firstName = capitalizePersonName(readFormText(formData, "firstName"));
+  const lastName = capitalizePersonName(readFormText(formData, "lastName"));
   const birthInput = readFormText(formData, "birthDate");
   const birthDate = parseDateInput(birthInput);
   const gender = readFormText(formData, "gender");
@@ -364,8 +402,8 @@ export async function addAdmittedStudentAction(
           studentStatus,
           firstName,
           lastName,
-          middleName: capitalizeInputText(readFormText(formData, "middleName")) || null,
-          suffix: nullableInputText(capitalizeInputText(readFormText(formData, "suffix"))),
+          middleName: capitalizePersonName(readFormText(formData, "middleName")) || null,
+          suffix: normalizeSuffix(readFormText(formData, "suffix")),
           birthDate,
           gender: gender ? gender as Gender : null,
           civilStatus: null,
@@ -432,13 +470,12 @@ export async function addAdmittedStudentAction(
   };
 }
 
-export async function bulkAdmitStudentsAction(
-  previousState: BulkAdmitStudentsState = initialState,
-  formData: FormData
-): Promise<BulkAdmitStudentsState> {
-  void previousState;
-
-  await requireAdmin();
+export async function bulkAdmitStudentsAction(formData: FormData): Promise<BulkAdmitStudentsState> {
+  const admin = await requireAdmin();
+  const intent = readSingleFormValue(formData, "intent");
+  if (intent !== "verify" && intent !== "save") {
+    return { success: false, message: "Verify the spreadsheet before saving." };
+  }
 
   const studentStatus = newStudentStatus(formData);
   if (!studentStatus) return { success: false, message: "Choose a valid record type and student status." };
@@ -474,6 +511,9 @@ export async function bulkAdmitStudentsAction(
   if (!selection.success) return selection;
   const { branch, program } = selection;
 
+  if (!/\.(xlsx?|csv)$/i.test(file.name)) {
+    return { success: false, message: "Choose an Excel (.xlsx or .xls) or CSV file." };
+  }
   if (file.size > MAX_FILE_SIZE_BYTES) {
     return {
       success: false,
@@ -482,9 +522,12 @@ export async function bulkAdmitStudentsAction(
   }
 
   let rows: unknown[][];
+  let firstRow = 1;
+  let fileBytes: Uint8Array;
 
   try {
-    const workbook = XLSX.read(await file.arrayBuffer(), {
+    fileBytes = new Uint8Array(await file.arrayBuffer());
+    const workbook = XLSX.read(fileBytes, {
       cellDates: false,
       raw: true,
       type: "array",
@@ -500,6 +543,7 @@ export async function bulkAdmitStudentsAction(
 
     const sheet = workbook.Sheets[firstSheet];
     const range = sheet["!ref"] ? XLSX.utils.decode_range(sheet["!ref"]) : null;
+    firstRow = (range?.s.r ?? 0) + 1;
     const rowCount = range ? range.e.r - range.s.r + 1 : 0;
 
     if (rowCount > MAX_IMPORT_ROWS) {
@@ -565,11 +609,11 @@ export async function bulkAdmitStudentsAction(
   const parsedStudents = rows
     .slice(headerRowIndex + 1)
     .map((row, index) => {
-      const rowNumber = headerRowIndex + index + 2;
+      const rowNumber = firstRow + headerRowIndex + index + 1;
       const studentNumber = readRowText(row, columns.studentNumber);
       const email = normalizeEmail(readRowText(row, columns.email));
-      const firstName = capitalizeInputText(readRowText(row, columns.firstName));
-      const lastName = capitalizeInputText(readRowText(row, columns.lastName));
+      const firstName = capitalizePersonName(readRowText(row, columns.firstName));
+      const lastName = capitalizePersonName(readRowText(row, columns.lastName));
       const birthDate = parseExcelDate(row[columns.birthDate]);
       const statusText = historical ? readRowText(row, columns.status) : "";
       const status = statusText ? Object.values(StudentStatus).find((value) => value.toLowerCase() === statusText.toLowerCase()) : studentStatus;
@@ -580,15 +624,21 @@ export async function bulkAdmitStudentsAction(
         return null;
       }
 
-      if (!studentNumber || !firstName || !lastName || (!historical && (!email || !birthDate))) {
-        errors.push(`Row ${rowNumber}: complete all required student columns.`);
-      } else if (!status || (historical && status === "Active")) {
+      const missing = [
+        !studentNumber && "Student Number", !firstName && "First Name", !lastName && "Last Name",
+        !historical && !email && "Email Address", !historical && !readRowText(row, columns.birthDate) && "Birth Date",
+      ].filter(Boolean);
+      if (missing.length) errors.push(`Row ${rowNumber}: missing ${missing.join(", ")}.`);
+      if (!status || (historical && status === "Active")) {
         errors.push(`Row ${rowNumber}: select Graduated, Withdrawn, Transferred or Inactive.`);
-      } else if (readRowText(row, columns.birthDate) && !birthDate) {
+      }
+      if (readRowText(row, columns.birthDate) && !birthDate) {
         errors.push(`Row ${rowNumber}: enter a valid birth date.`);
-      } else if (email && !validateEmail(email)) {
+      }
+      if (email && !validateEmail(email)) {
         errors.push(`Row ${rowNumber}: enter a valid email address.`);
-      } else if (genderText && !gender) {
+      }
+      if (genderText && !gender) {
         errors.push(`Row ${rowNumber}: enter Male or Female for gender.`);
       }
 
@@ -596,8 +646,8 @@ export async function bulkAdmitStudentsAction(
         rowNumber,
         studentNumber,
         studentStatus: status ?? studentStatus,
-        middleName: capitalizeInputText(readRowText(row, columns.middleName)) || null,
-        suffix: nullableInputText(capitalizeInputText(readRowText(row, columns.suffix))),
+        middleName: capitalizePersonName(readRowText(row, columns.middleName)) || null,
+        suffix: normalizeSuffix(readRowText(row, columns.suffix)),
         email,
         firstName,
         lastName,
@@ -626,48 +676,45 @@ export async function bulkAdmitStudentsAction(
       errors.push(`Row ${student.rowNumber}: duplicate email in file.`);
     }
 
-    studentNumbers.add(student.studentNumber);
+    if (student.studentNumber) studentNumbers.add(student.studentNumber);
     if (student.email) emails.add(student.email);
   }
 
-  if (errors.length === 0) {
-    const existingStudents = await prisma.student.findMany({
-      where: {
-        OR: [
-          {
-            studentNumber: {
-              in: [...studentNumbers],
-            },
-          },
-          {
-            email: {
-              in: [...emails],
-            },
-          },
-        ],
-      },
-      select: {
-        studentNumber: true,
-        email: true,
-      },
-    });
-
-    for (const existingStudent of existingStudents) {
-      if (existingStudent.studentNumber) {
-        errors.push(
-          `Student number ${existingStudent.studentNumber} already exists.`
-        );
-      } else {
-        errors.push(`Email ${existingStudent.email} already exists.`);
-      }
-    }
+  const emailFilter = { in: [...emails], mode: "insensitive" as const };
+  const [existingStudents, existingAccounts] = await Promise.all([
+    prisma.student.findMany({
+      where: { OR: [{ studentNumber: { in: [...studentNumbers] } }, { email: emailFilter }] },
+      select: { studentNumber: true, email: true },
+    }),
+    historical && emails.size ? prisma.user.findMany({ where: { email: emailFilter }, select: { email: true } }) : [],
+  ]);
+  const savedNumbers = new Set(existingStudents.map((record) => record.studentNumber));
+  const savedEmails = new Set([...existingStudents, ...existingAccounts].map((record) => normalizeEmail(record.email ?? "")));
+  for (const row of parsedStudents) {
+    if (savedNumbers.has(row.studentNumber)) errors.push(`Row ${row.rowNumber}: student number already exists.`);
+    if (row.email && savedEmails.has(row.email)) errors.push(`Row ${row.rowNumber}: email is already in use.`);
   }
 
   if (errors.length > 0) {
     return {
       success: false,
-      message: errors.slice(0, 5).join(" "),
+      message: `Fix ${errors.length} ${errors.length === 1 ? "issue" : "issues"} and verify again. No students were saved.`,
+      errors,
     };
+  }
+
+  // Only the server issues a confirmation for the exact file, selections and normalized rows reviewed.
+  const verification = createHmac("sha256", process.env.JWT_SECRET!)
+    .update("bulk-admit-v1\0")
+    .update(JSON.stringify([admin.id, branchId.toString(), programId.toString(), program.programType,
+      academicLevel.value, applicantType, studentStatus, file.name, parsedStudents]))
+    .update(fileBytes)
+    .digest("base64url");
+  if (intent === "verify") {
+    return { success: false, message: "", preview: { verification, rows: parsedStudents } };
+  }
+  if (readSingleFormValue(formData, "verification") !== verification) {
+    return { success: false, message: "The file or admission details changed. Verify again before saving." };
   }
 
   try {
@@ -722,7 +769,7 @@ export async function bulkAdmitStudentsAction(
             programType: program.programType,
             programId: program.id,
             academicLevel: academicLevel.value,
-            remarks: historical ? "Historical student import." : capitalizeInputText(`Bulk admitted from ${file.name}.`),
+            remarks: historical ? "Historical student import." : sanitizeInputText(`Bulk admitted from ${file.name}.`),
             submittedAt: null,
           };
         }),
@@ -732,25 +779,9 @@ export async function bulkAdmitStudentsAction(
     });
   } catch (error) {
     if (error instanceof StudentAccountEditError) return { success: false, message: error.message };
-    const message = getStudentUniqueConstraintMessage(error);
+    const message = getStudentUniqueConstraintError(error)?.message;
 
-    if (message) {
-      const target = error instanceof Prisma.PrismaClientKnownRequestError
-        ? Array.isArray(error.meta?.target)
-          ? error.meta.target.map(String)
-          : [String(error.meta?.target ?? "")]
-        : [];
-      const conflictValues = target.some((field) =>
-        ["student_number", "studentNumber"].some((name) => field.includes(name))
-      )
-        ? [...studentNumbers].slice(0, 5).join(", ")
-        : [...emails].slice(0, 5).join(", ");
-
-      return {
-        success: false,
-        message: `${message} Check these values: ${conflictValues}.`,
-      };
-    }
+    if (message) return { success: false, message: `${message} Verify again to locate the affected rows.` };
 
     console.error("Failed to bulk admit students:", error);
 
@@ -848,6 +879,49 @@ export async function editManagedStudentAction(
   return saveStudentDetails(previousState, formData, true);
 }
 
+async function revokeStudentAccess(tx: Prisma.TransactionClient, accountId: bigint) {
+  await tx.user.update({ where: { id: accountId }, data: { sessionVersion: { increment: 1 } } });
+  await tx.verificationToken.deleteMany({ where: { userId: accountId } });
+}
+
+export async function changeStudentStatus(applicationId: string, previous: string, next: string) {
+  await requireAdmin();
+  const id = typeof applicationId === "string" && parseRecordId(applicationId);
+  if (!id || !enumIncludes(StudentStatus, previous) || !enumIncludes(StudentStatus, next) || previous === next) {
+    return { success: false, message: "Choose a valid student status." };
+  }
+  const conflict = "This record changed. Refresh the page and try again.";
+  try {
+    await prisma.$transaction(async (tx) => {
+      const record = await tx.admissionApplication.findFirst({
+        where: { id, applicationStatus: ApplicationStatus.approved }, include: admittedStudentInclude,
+      });
+      if (!record || record.student.studentStatus !== previous) throw new StudentAccountEditError(conflict);
+      const { student } = record;
+      const profile = studentProfileFromRecord(student, record);
+      if (!student.studentNumber || !student.firstName || !student.lastName ||
+        !isAcademicLevelAllowedForProgram(record.program.programType, record.academicLevel) ||
+        (next === "Active" && (activeStudentProfileFields.some((field) => !profile[field]) || !validateEmail(student.email ?? "") ||
+          !validatePhone(student.phone ?? "") || !validatePhone(profile.guardianContactNumber) ||
+          !validateSchoolYear(profile.lastSchoolYear)))) {
+        throw new StudentAccountEditError("Open Edit and complete the required details before changing this student's status.");
+      }
+      const account = await syncStudentAccountEmail(tx, student.id, student.email, normalizeEmail(student.email ?? ""));
+      const updated = await tx.student.updateMany({
+        where: { id: student.id, studentStatus: previous }, data: { studentStatus: next },
+      });
+      if (!updated.count) throw new StudentAccountEditError(conflict);
+      if (account.accountId) await revokeStudentAccess(tx, account.accountId);
+      await tx.admissionApplication.update({ where: { id }, data: { updatedAt: new Date() } });
+    }, { isolationLevel: "Serializable" });
+  } catch (error) {
+    return { success: false, message: error instanceof StudentAccountEditError ? error.message : "Could not update the status. Refresh and try again." };
+  }
+  revalidatePath("/portal/students", "layout");
+  revalidatePath("/portal/admission");
+  return { success: true, message: "Student status updated." };
+}
+
 async function saveStudentDetails(
   previousState: EditAdmittedStudentState,
   formData: FormData,
@@ -863,7 +937,7 @@ async function saveStudentDetails(
     return { success: false, message: "Choose Save Changes or Save and approve." };
   }
   const statusInput = approvedOnly ? readFormText(formData, "studentStatus") : "";
-  if (statusInput && !enumIncludes(StudentStatus, statusInput)) return { success: false, message: "Choose a valid student status." };
+  if (statusInput && !enumIncludes(StudentStatus, statusInput)) return invalidStudentFields({ studentStatus: "Choose a valid student status." });
   const targetStatus = enumIncludes(StudentStatus, statusInput) ? statusInput : null;
   const historical = targetStatus !== null && targetStatus !== "Active";
   const requireComplete = approvedOnly && !historical;
@@ -872,104 +946,42 @@ async function saveStudentDetails(
 
   const studentId = parseRecordId(readFormText(formData, "studentId"));
   const applicationId = parseRecordId(readFormText(formData, "applicationId"));
-  const applicantType = readFormText(formData, "applicantType");
-  const branchInput = readFormText(formData, "branchId");
-  const programInput = readFormText(formData, "programId");
-  const academicLevelInput = readFormText(formData, "academicLevel");
-  const branchId = parseRecordId(branchInput);
-  const programId = parseRecordId(programInput);
-  const academicLevel = getAcademicLevelOption(academicLevelInput);
-  const studentNumber = sanitizeInputText(readFormText(formData, "studentNumber"));
-  let profile = normalizeStudentUpdateInput(readFormFields(formData, studentUpdateFields));
+  if (!studentId || !applicationId) return { success: false, message: "Student admission record not found. Reload the page and try again." };
+
+  const fields = readStudentEditFields(formData);
+  const { applicantType, studentNumber } = fields;
+  const branchId = parseRecordId(fields.branchId);
+  const programId = parseRecordId(fields.programId);
+  const academicLevel = getAcademicLevelOption(fields.academicLevel);
   const selectedSchoolInput = readFormText(formData, "lastSchoolRecordId");
   const selectedSchoolId = selectedSchoolInput ? parseRecordId(selectedSchoolInput, { canonical: true, maxDigits: 19 }) : null;
-  if (selectedSchoolInput && selectedSchoolId === null) return { success: false, message: "Select a valid saved school." };
+  if (selectedSchoolInput && selectedSchoolId === null) return invalidStudentFields({ lastSchoolRecordId: "Select a valid saved school." });
   if (selectedSchoolId !== null) {
-    if (!studentId || !applicationId) return { success: false, message: "Student admission record not found. Reload the page and try again." };
     try {
       const school = await prisma.lastSchool.findUnique({
         where: { id: selectedSchoolId },
         select: lastSchoolSelect,
       });
       if (!school || school.verificationStatus !== "verified" || !hasCompleteLastSchoolIdentity(school)) {
-        return { success: false, message: "This saved school is unavailable. Reload the page and select a verified school." };
+        return invalidStudentFields({ lastSchoolRecordId: "This saved school is unavailable. Reload the page and select a verified school." });
       }
-      profile = { ...profile, ...lastSchoolFieldsFromRecord(school) };
+      fields.profile = { ...fields.profile, ...lastSchoolFieldsFromRecord(school) };
     } catch {
       return { success: false, message: "Unable to load the saved school. Please try again." };
     }
   }
-  const {
-    firstName, lastName, gender, civilStatus, birthplace, email, phone,
-    addressBarangay, addressCity, addressProvince,
-    guardianFirstName, guardianLastName, guardianRelationship, guardianContactNumber,
-    lastSchoolName, lastSchoolType, lastSchoolBarangay, lastSchoolCity, lastSchoolProvince,
-    lastSchoolYear, lastSchoolYearLevel, lastSchoolGraduationDate,
-  } = profile;
+  const required = studentEditRequirements(historical ? "historical" : requireComplete ? "active" : "admission");
+  const errors = validateStudentEdit(fields, required);
+  if (applicantType && !enumIncludes(ApplicantType, applicantType)) errors.applicantType = "Choose a valid applicant type.";
+  if (fields.branchId && !branchId) errors.branchId = "Choose a valid branch.";
+  if (fields.programId && !programId) errors.programId = "Choose a valid program.";
+  if (fields.academicLevel && !academicLevel) errors.academicLevel = "Choose a valid academic level.";
+  if (Object.keys(errors).length) return invalidStudentFields(errors);
+
+  const { profile } = fields;
+  const { firstName, lastName, guardianRelationship, email, lastSchoolName, lastSchoolType, lastSchoolYear, lastSchoolYearLevel } = profile;
   const birthDate = parseDateInput(profile.birthDate);
-  const parsedLastSchoolGraduationDate = lastSchoolGraduationDate
-    ? parseDateInput(lastSchoolGraduationDate)
-    : null;
-
-  if (historical && (!studentNumber || !firstName || !lastName || !branchId || !programId || !academicLevel)) {
-    return { success: false, message: "Enter the student number, first and last name, branch, program and academic level." };
-  }
-  if (!studentId || !applicationId || (requireComplete && (
-    !branchId ||
-    !programId ||
-    !academicLevel ||
-    !applicantType ||
-    !studentNumber ||
-    !email ||
-    !firstName ||
-    !lastName ||
-    !birthDate ||
-    !gender ||
-    !birthplace ||
-    !phone ||
-    !addressBarangay ||
-    !addressCity ||
-    !addressProvince ||
-    !guardianFirstName ||
-    !guardianLastName ||
-    !guardianRelationship ||
-    !guardianContactNumber ||
-    !lastSchoolName ||
-    !lastSchoolType ||
-    !lastSchoolBarangay ||
-    !lastSchoolCity ||
-    !lastSchoolProvince ||
-    !lastSchoolYear ||
-    !lastSchoolYearLevel
-  ))) {
-    return {
-      success: false,
-      message: "Complete all required fields before saving the student.",
-    };
-  }
-
-  if (
-    (gender && !enumIncludes(Gender, gender)) ||
-    (applicantType && !enumIncludes(ApplicantType, applicantType)) ||
-    (branchInput && !branchId) ||
-    (programInput && !programId) ||
-    (academicLevelInput && !academicLevel) ||
-    (profile.birthDate && !birthDate) ||
-    (civilStatus &&
-      !enumIncludes(CivilStatus, civilStatus)) ||
-    (lastSchoolType && !enumIncludes(SchoolType, lastSchoolType)) ||
-    (email && !validateEmail(email)) ||
-    (phone && !validatePhone(phone)) ||
-    (guardianContactNumber && !validatePhone(guardianContactNumber)) ||
-    (lastSchoolYear && !validateSchoolYear(lastSchoolYear)) ||
-    (lastSchoolGraduationDate && !parsedLastSchoolGraduationDate)
-  ) {
-    return {
-      success: false,
-      message: "Complete all required fields with valid information.",
-    };
-  }
-
+  const parsedLastSchoolGraduationDate = parseDateInput(profile.lastSchoolGraduationDate);
   const selection = branchId && programId ? await validateProgramSelection(branchId, programId, academicLevel) : null;
   if (selection && !selection.success) return selection;
   const { branch, program } = selection ?? {};
@@ -1060,7 +1072,10 @@ async function saveStudentDetails(
       };
       const savedBirthDate = historical ? birthDate : birthDate ?? student.birthDate;
       if (!historical && (!savedProfile.email || !savedBirthDate)) {
-        throw new StudentAccountEditError("An active student needs an email address and birth date.");
+        throw new StudentAccountEditError("An active student needs an email address and birth date.", {
+          ...(!savedProfile.email && { email: "Enter the student's email address." }),
+          ...(!savedBirthDate && { birthDate: "Enter the student's birth date." }),
+        });
       }
       const savedApplicantType = applicantType || application.applicantType;
       const savedAcademicLevel = academicLevel ?? getAcademicLevelOption(application.academicLevel);
@@ -1071,7 +1086,7 @@ async function saveStudentDetails(
         throw new StudentAccountEditError("Select a valid branch, program, and academic level.");
       }
       if (!isAcademicLevelAllowedForProgram(savedProgram.programType, savedAcademicLevel.value)) {
-        throw new StudentAccountEditError("Select an academic level that matches the program type.");
+        throw new StudentAccountEditError("Choose an academic level offered by this program.", "academicLevel");
       }
 
       const photoAccount = image.change ? await getUserForProfile(transaction, { kind: "student", id: studentId }) : null;
@@ -1082,10 +1097,7 @@ async function saveStudentDetails(
       }
       const account = await syncStudentAccountEmail(transaction, studentId, student.email, savedProfile.email);
       if (account.accountId && targetStatus && targetStatus !== student.studentStatus && !account.emailChanged) {
-        await transaction.user.update({
-          where: { id: account.accountId }, data: { sessionVersion: { increment: 1 } },
-        });
-        await transaction.verificationToken.deleteMany({ where: { userId: account.accountId } });
+        await revokeStudentAccess(transaction, account.accountId);
       }
       if (image.change && account.accountId) {
         if (!photoAccount || photoAccount.id !== account.accountId) {
@@ -1163,7 +1175,7 @@ async function saveStudentDetails(
     });
   } catch (error) {
     await cleanupProfileImage(image.change);
-    if (selectedSchoolInput && error instanceof Error && error.name === "LastSchoolSelectionError") return { success: false, message: "The selected school changed. Reload the page and select it again." };
+    if (selectedSchoolInput && error instanceof Error && error.name === "LastSchoolSelectionError") return invalidStudentFields({ lastSchoolRecordId: "The selected school changed. Reload the page and select it again." });
     return studentSaveFailure(error, "update");
   }
 

@@ -18,7 +18,7 @@ export type ProfileImageFieldProps = {
   disabled?: boolean;
   error?: string;
   onValidityChange?: (valid: boolean) => void;
-  onChange?: (changed: boolean) => void;
+  onChange?: (changed: boolean, file?: File) => void;
 };
 
 /** Shared optional image control for profile photos and school logos. */
@@ -58,7 +58,7 @@ export function ProfileImageField({ imageUrl, displayName = "Profile", schoolLog
     setRemoveImage(false);
     setLocalError("");
     onValidityChange?.(true);
-    onChange?.(true);
+    onChange?.(true, file);
   }
 
   return (

@@ -64,7 +64,7 @@ type CalendarSource = {
   };
   gradingPeriods: { gradingPeriodId: bigint; visible: boolean }[];
 };
-export function getClassCalendar(row: CalendarSource): ClassCalendar {
+export function getClassCalendar(row: CalendarSource, viewer: "student" | "admin" = "student"): ClassCalendar {
   const visibility = new Map(
     row.gradingPeriods.map((period) => [
       String(period.gradingPeriodId),
@@ -85,7 +85,7 @@ export function getClassCalendar(row: CalendarSource): ClassCalendar {
       name: period.name,
       worksheetName: period.worksheetName,
       reportColumn: period.reportColumn,
-      visible: visibility.get(String(period.id)) === true,
+      visible: viewer === "admin" || visibility.get(String(period.id)) === true,
     })),
   };
 }

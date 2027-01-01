@@ -1,9 +1,9 @@
-import { requireSession } from "@/lib/auth";
+import { requireAdmin, requireSession } from "@/lib/auth";
 import type { Prisma } from "@/lib/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { literalInsensitiveEquality, normalizeEmail } from "@/lib/utils";
 import { redirect } from "next/navigation";
-import { studentClassTeacherWhere } from "@/lib/teachers/records";
+import { studentClassTeacherWhere, visibleClassTeacherWhere } from "@/lib/teachers/records";
 
 const studentIdentitySelection = {
   id: true, firstName: true, middleName: true, lastName: true, suffix: true, studentNumber: true,
@@ -29,9 +29,17 @@ export async function getCurrentStudent() {
   return findStudentByEmail(session.email, studentIdentitySelection);
 }
 
-export function studentClassMembershipWhere(studentId: bigint) {
+/** Admin records also cover former students and students without a portal account. */
+export async function getManagedGradeStudent(studentId: bigint) {
+  await requireAdmin();
+  return prisma.student.findUnique({ where: { id: studentId }, select: studentIdentitySelection });
+}
+
+export function studentClassMembershipWhere(studentId: bigint, viewer: "student" | "admin" = "student") {
+  const students = { some: { studentId } };
+  if (viewer === "admin") return { students, teacher: visibleClassTeacherWhere };
   return {
-    students: { some: { studentId } },
+    students,
     OR: [
       { teacher: studentClassTeacherWhere },
       { archives: { some: { grades: { some: { studentId } } } } },

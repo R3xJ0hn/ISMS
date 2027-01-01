@@ -11,12 +11,9 @@ import type { AdmittedStudentPayload } from "@/lib/admission/records";
 import { Button } from "@/components/ui/button";
 import { usePortalToast } from "@/components/portal/toasts";
 
-export type PortalAdmittedStudentRecord = AdmittedStudentPayload;
-export type PortalAdmittedStudentSummary = Pick<AdmittedStudentPayload, "applicationId" | "firstName" | "lastName">;
-
-export function AdmittedStudentActions({ student }: { student: PortalAdmittedStudentSummary }) {
+export function AdmittedStudentActions({ applicationId, name }: { applicationId: string; name: string }) {
   const [viewOpen, setViewOpen] = useState(false);
-  const [details, setDetails] = useState<PortalAdmittedStudentRecord | null>(null);
+  const [details, setDetails] = useState<AdmittedStudentPayload | null>(null);
   const notify = usePortalToast();
   const [loadingDetails, setLoadingDetails] = useState(false);
 
@@ -24,7 +21,7 @@ export function AdmittedStudentActions({ student }: { student: PortalAdmittedStu
     if (details || loadingDetails) return;
     setLoadingDetails(true);
     try {
-      setDetails(await getAdmittedStudentDetails(student.applicationId));
+      setDetails(await getAdmittedStudentDetails(applicationId));
     } catch (error) {
       console.error("Failed to load admitted student details:", error);
       notify("Student details could not be loaded.", "error");
@@ -34,16 +31,16 @@ export function AdmittedStudentActions({ student }: { student: PortalAdmittedStu
   }
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center justify-end gap-1">
       <AdmissionModal
         open={viewOpen}
         onOpenChange={(open) => {
           setViewOpen(open);
           if (open) void loadDetails();
         }}
-        trigger={<Button type="button" variant="outline" size="icon-sm" aria-label="View student"><Eye /></Button>}
-        title="View Student"
-        description={`${student.firstName} ${student.lastName}`}
+        trigger={<Button type="button" variant="ghost" size="icon-sm" title="View application" aria-label={`View application for ${name}`} className="text-slate-600 hover:bg-violet-50 hover:text-violet-800"><Eye /></Button>}
+        title="Application details"
+        description={name}
         wide
       >
         <div className="overflow-y-auto p-5">
@@ -56,8 +53,8 @@ export function AdmittedStudentActions({ student }: { student: PortalAdmittedStu
           )}
         </div>
       </AdmissionModal>
-      <Button asChild variant="outline" size="icon-sm" aria-label="Edit student">
-        <Link href={`/portal/admission/${student.applicationId}/edit`}><Pencil /></Link>
+      <Button asChild variant="ghost" size="icon-sm" title="Edit application" aria-label={`Edit application for ${name}`} className="text-slate-600 hover:bg-violet-50 hover:text-violet-800">
+        <Link href={`/portal/admission/${applicationId}/edit`}><Pencil /></Link>
       </Button>
     </div>
   );

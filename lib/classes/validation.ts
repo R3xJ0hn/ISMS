@@ -1,4 +1,4 @@
-import { capitalizeInputText, enumIncludes, parseRecordId, readFormFields, readFormRecordIds, readFormText, readSingleFormValue } from "@/lib/utils";
+import { capitalizeShortLabel, enumIncludes, parseRecordId, readFormFields, readFormRecordIds, readFormText, readSingleFormValue } from "@/lib/utils";
 import { validateSchoolYear } from "@/lib/validation";
 import { getAcademicLevelOption } from "@/lib/academic-levels";
 import { ClassStatus, type AcademicLevel } from "@/lib/generated/prisma/enums";
@@ -122,7 +122,7 @@ export function parseClassForm(
   mode: "create" | "edit",
 ): ClassFormFailure | ClassFormSuccess {
   const values = readFormFields(formData, classFields);
-  values.sectionName = capitalizeInputText(values.sectionName);
+  values.sectionName = capitalizeShortLabel(values.sectionName);
   const fieldErrors: NonNullable<ClassFormState["fieldErrors"]> = {};
   const id = mode === "edit" ? parseClassId(readFormText(formData, "classId")) : null;
   const teacherId = parseClassId(values.teacherId);

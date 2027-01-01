@@ -12,7 +12,8 @@ export default async function EditStudentPage({ params }: { params: Promise<{ ap
   return (
     <PortalFormPage
       label="Manage Students" title="Edit Student"
-      description="Update the student's personal, program, address, guardian, and previous school details."
+      description={`Application #${editor.student.applicationId} · ${editor.admissionStatus}`}
+      className="min-w-0 bg-slate-50/70 p-3 md:p-6 md:pb-0"
       backHref="/portal/students" backLabel="Back to students"
     >
       <EditAdmittedStudentForm {...editor} returnTo="/portal/students" action={editManagedStudentAction} />

@@ -1,7 +1,7 @@
 import type { Employee } from "@/lib/generated/prisma/client";
 import { CivilStatus, EmployeeStatus, Gender, type EmployeeRole } from "@/lib/generated/prisma/enums";
 import { isEmployeeRole } from "./roles";
-import { capitalizeInputText, enumIncludes, normalizeEmail, nullableInputText, parseRecordId, readFormFields, readFormText, sanitizeInputText } from "@/lib/utils";
+import { capitalizeInputText, capitalizePersonName, enumIncludes, normalizeEmail, normalizeSuffix, parseRecordId, readFormFields, readFormText, sanitizeInputText } from "@/lib/utils";
 import { parseDateInput, validateEmail, validatePhone } from "@/lib/validation";
 
 export const employeeFields = [
@@ -33,7 +33,11 @@ export type EmployeeWriteData = Pick<Employee, keyof EmployeeFormValues>;
 type EmployeeFormFailure = EmployeeFormState & { success: false };
 type EmployeeFormSuccess = { success: true; id?: bigint; data: EmployeeWriteData };
 const optionalFields: ReadonlySet<string> = new Set(["middleName", "suffix", "tin", "sssNo", "philHealthNo", "pagIbigNo"]);
-const humanTextFields: ReadonlySet<string> = new Set(["firstName", "lastName", "middleName", "suffix", "placeOfBirth", "nationality", "address"]);
+const employeeFormatters: Partial<Record<keyof EmployeeFormValues, (value: string) => string>> = {
+  firstName: capitalizePersonName, lastName: capitalizePersonName, middleName: capitalizePersonName,
+  placeOfBirth: capitalizeInputText, nationality: capitalizeInputText, address: capitalizeInputText,
+  emailAddress: normalizeEmail,
+};
 const dateFormatter = new Intl.DateTimeFormat("en", {
   year: "numeric", month: "2-digit", day: "2-digit", timeZone: "Asia/Manila",
 });
@@ -50,9 +54,8 @@ export function parseEmployeeForm(formData: FormData, mode: "create" | "edit", r
   EmployeeFormFailure | EmployeeFormSuccess {
   const values = readFormFields(formData, employeeFields);
   for (const field of employeeFields) {
-    values[field] = humanTextFields.has(field) ? capitalizeInputText(values[field]) : sanitizeInputText(values[field]);
+    values[field] = (employeeFormatters[field] ?? sanitizeInputText)(values[field]);
   }
-  values.emailAddress = normalizeEmail(values.emailAddress);
   const fieldErrors: NonNullable<EmployeeFormState["fieldErrors"]> = {};
   const id = mode === "edit" ? parseEmployeeRecordId(readFormText(formData, "employeeRecordId")) : null;
   if (mode === "edit" && id === null) fieldErrors.employeeRecordId = "Choose an existing employee record.";
@@ -88,7 +91,7 @@ export function parseEmployeeForm(formData: FormData, mode: "create" | "edit", r
     ...(id !== null ? { id } : {}),
     data: {
       employeeId: values.employeeId, firstName: values.firstName, lastName: values.lastName,
-      middleName: values.middleName || null, suffix: nullableInputText(values.suffix), birthDate, placeOfBirth: values.placeOfBirth,
+      middleName: values.middleName || null, suffix: normalizeSuffix(values.suffix), birthDate, placeOfBirth: values.placeOfBirth,
       gender: values.gender as Gender, civilStatus: values.civilStatus as CivilStatus, nationality: values.nationality,
       address: values.address, contactNumber: values.contactNumber, emailAddress: values.emailAddress,
       tin: values.tin || null, sssNo: values.sssNo || null, philHealthNo: values.philHealthNo || null, pagIbigNo: values.pagIbigNo || null,

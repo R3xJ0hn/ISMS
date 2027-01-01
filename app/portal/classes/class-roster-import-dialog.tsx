@@ -75,14 +75,15 @@ export function ClassRosterImportDialog({ students, selectedIds, disabled, onApp
   function applyStudents() {
     if (disabled || reading || !additions.length || tooMany) return;
     onApply(additions);
-    notify(`${additions.length} ${additions.length === 1 ? "student" : "students"} selected. Save the class to apply the roster.`, "success");
     changeOpen(false);
   }
 
   return (
     <Dialog.Root open={open} onOpenChange={changeOpen}>
       <Dialog.Trigger asChild>
-        <Button type="button" variant="outline" disabled={disabled} className="shrink-0"><Upload aria-hidden="true" />Upload Excel</Button>
+        <Button type="button" size="sm" variant="outline" disabled={disabled} className="shrink-0 rounded-lg text-xs">
+          <Upload aria-hidden="true" />Upload Excel
+        </Button>
       </Dialog.Trigger>
       <ClassUploadDialog
         icon={Users}

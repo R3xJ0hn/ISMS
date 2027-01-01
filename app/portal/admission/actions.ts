@@ -1,6 +1,7 @@
 "use server";
 
 import {
+  changeStudentStatus,
   addAdmittedStudentAction as addAdmittedStudentService,
   bulkAdmitStudentsAction as bulkAdmitStudentsService,
   editAdmittedStudentAction as editAdmittedStudentService,
@@ -38,4 +39,8 @@ export async function updateApplicationStatusAction(...args: Parameters<typeof u
 
 export async function getAdmittedStudentDetails(applicationId: string) {
   return getAdmittedStudentDetailsService(applicationId);
+}
+
+export async function changeStudentStatusAction(applicationId: string, previous: string, next: string) {
+  return changeStudentStatus(applicationId, previous, next);
 }

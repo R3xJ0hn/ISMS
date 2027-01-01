@@ -3,6 +3,7 @@
 import * as React from "react";
 import type { HTMLInputTypeAttribute, ReactNode } from "react";
 
+import { isCapitalizedStudentField, normalizeStudentField, studentFieldForInput } from "@/lib/admission/student-fields";
 import { cn } from "@/lib/utils";
 
 export const inputClass =
@@ -84,6 +85,7 @@ export function TextField<T extends string>({
   readOnly,
   validationMessage,
 }: TextFieldProps<T>) {
+  const profileField = studentFieldForInput(id);
   return (
     <Field id={id} label={label} required={required} hint={hint}>
       <input
@@ -96,8 +98,16 @@ export function TextField<T extends string>({
         aria-required={required}
         placeholder={placeholder}
         autoComplete={autoComplete}
+        autoCapitalize={profileField && isCapitalizedStudentField(profileField) ? "words" : "none"}
         disabled={disabled}
         readOnly={readOnly}
+        onBlur={profileField && !readOnly ? (event) => {
+          const input = event.currentTarget;
+          const normalized = normalizeStudentField(profileField, input.value);
+          if (normalized === input.value) return;
+          if (onChange) onChange(id, normalized);
+          else input.value = normalized;
+        } : undefined}
         onChange={onChange ? (event) => {
             event.currentTarget.setCustomValidity("");
             onChange(id, event.target.value);

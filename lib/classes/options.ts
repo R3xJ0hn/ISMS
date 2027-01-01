@@ -1,6 +1,6 @@
 import { requireAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { formatStudentName } from "@/lib/utils";
+import { formatClassRosterName } from "@/lib/classes/roster-cross-match";
 import { getEmployeeFullName } from "@/lib/employees/names";
 import { assignableTeacherEmployeeWhere } from "@/lib/teachers/records";
 
@@ -83,7 +83,7 @@ export async function getClassFormOptions() {
     })),
     students: students.map((student) => ({
       id: student.id.toString(),
-      name: formatStudentName(student),
+      name: formatClassRosterName(student),
       lastName: student.lastName,
       firstName: student.firstName,
       middleName: student.middleName,

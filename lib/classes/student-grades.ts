@@ -1,12 +1,14 @@
 import { studentGradeStatus } from "./archived-grades";
-import { getStudentGradeIndex, loadStudentGrades, type StudentClassInfo } from "./student";
+import { getStudentGradeIndex, type StudentClassInfo } from "./student";
 import { getClassCalendar } from "@/lib/academics/calendar";
 import { getEmployeeFullName } from "@/lib/employees/names";
 import { normalizeEquivalent } from "@/lib/grade-equivalence";
 import { firstQueryValue, formatStudentName } from "@/lib/utils";
 import type { StudentClassworkResult } from "./spreadsheet";
 
-function subjectDetails(row: StudentClassInfo) {
+type GradeIndex = Awaited<ReturnType<typeof getStudentGradeIndex>>;
+
+function subjectDetails(row: StudentClassInfo, viewer: GradeIndex["viewer"]) {
   return {
     classId: String(row.id),
     classCode: row.classCode,
@@ -17,12 +19,12 @@ function subjectDetails(row: StudentClassInfo) {
     units: row.subject?.units?.toString() ?? null,
     instructorName: getEmployeeFullName(row.teacher.employee),
     sectionName: row.sectionName,
-    calendar: getClassCalendar(row),
+    calendar: getClassCalendar(row, viewer),
   };
 }
 
-function classGrade(row: StudentClassInfo, result: StudentClassworkResult) {
-  const subject = subjectDetails(row);
+function classGrade(row: StudentClassInfo, result: StudentClassworkResult, viewer: GradeIndex["viewer"]) {
+  const subject = subjectDetails(row, viewer);
   return {
     ...subject,
     archived: row.archives.length > 0,
@@ -42,8 +44,17 @@ export type StudentClassGrade = ReturnType<typeof classGrade>;
 export type GradeFilters = { schoolYear: string; term: string; classId: string };
 export type GradeQuery = Partial<Record<keyof GradeFilters, string | string[]>>;
 
-export async function getStudentClassGrades({ schoolYear, term, classId }: GradeQuery = {}) {
-  const { student, rows } = await getStudentGradeIndex();
+/** Self-service always derives identity from the session, never from query parameters. */
+export async function getStudentClassGrades(query?: GradeQuery) {
+  return buildReport(await getStudentGradeIndex(), query);
+}
+
+export async function getManagedStudentGrades(studentId: bigint, query?: GradeQuery) {
+  return buildReport(await getStudentGradeIndex(studentId), query);
+}
+
+function buildReport(index: GradeIndex, { schoolYear, term, classId }: GradeQuery = {}) {
+  const { student, rows, viewer } = index;
   const schoolYears = [...new Set(rows.map(row => row.schoolYear))];
   const selectedYear = firstQueryValue(schoolYear).trim();
   const selectedTerm = firstQueryValue(term).trim();
@@ -66,17 +77,18 @@ export async function getStudentClassGrades({ schoolYear, term, classId }: Grade
     (!selectedTerm || String(row.academicTermId) === selectedTerm) &&
     (!selectedClass || String(row.id) === selectedClass),
   );
-  const load = student && loadStudentGrades(student, selected);
+  const load = index.load(selected);
 
   // Each result stays on the server and is awaited only inside its own Suspense boundary.
   const grades = load ? selected.map(row => ({
-    ...subjectDetails(row),
+    ...subjectDetails(row, viewer),
     result: load(row)
-      .then(entry => entry && classGrade(entry.row, entry.result))
-      .catch(() => classGrade(row, { success: false, message: "Unable to load this grade. Refresh to try again." })),
+      .then(entry => entry && classGrade(entry.row, entry.result, viewer))
+      .catch(() => classGrade(row, { success: false, message: "Unable to load this grade. Refresh to try again." }, viewer)),
   })) : [];
 
   return {
+    viewer,
     student: student ? { id: student.id, name: formatStudentName(student), studentNumber: student.studentNumber } : null,
     schoolYears,
     schoolYear: selectedYear,
@@ -85,9 +97,9 @@ export async function getStudentClassGrades({ schoolYear, term, classId }: Grade
     terms,
     subjects,
     grades,
-    message: !student ? "Your student record is not available. Contact the registrar."
-      : !rows.length ? "No classes are assigned to you yet."
-      : !grades.length ? "No classes match these filters. Clear the filters to see all your grades."
+    message: !student ? "The student record is not available. Contact the registrar."
+      : !rows.length ? "No classes are assigned to this student yet."
+      : !grades.length ? "No classes match these filters. Clear the filters to see all grades."
       : null,
   };
 }

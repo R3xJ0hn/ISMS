@@ -4,13 +4,15 @@ import Link from "next/link";
 import {
   useActionState,
   useEffect,
+  useId,
   useRef,
   useState,
   type ChangeEvent,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { Check, ChevronDown, Plus, Save, Search } from "lucide-react";
+import { BookOpen, CalendarDays, Check, ChevronDown, LoaderCircle, Plus, Save, Search } from "lucide-react";
+import { PortalFormPage } from "@/components/portal/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { usePortalFormFeedback } from "@/components/portal/toasts";
@@ -18,7 +20,6 @@ import type { ClassFormState, ClassFormValues } from "@/lib/classes/validation";
 import { generateSchoolYears } from "@/lib/utils";
 import { filterTableRows } from "@/lib/table";
 import { createClassAction, updateClassAction } from "./actions";
-import { ClassRosterImportDialog } from "./class-roster-import-dialog";
 import { ClassStudentPicker } from "./class-student-picker";
 import type { getClassFormOptions } from "@/lib/classes/options";
 import {
@@ -37,7 +38,8 @@ type ClassFormProps = Awaited<ReturnType<typeof getClassFormOptions>> & {
   | {
       mode: "edit";
       classId: string;
-      classCode?: string;
+      classCode: string;
+      subjectName: string;
       values: ClassFormValues;
     }
 );
@@ -56,7 +58,7 @@ const emptyValues: ClassFormValues = {
   studentIds: [],
 };
 
-function ClassField({ name, label, values, errors, onChange, placeholder, help, wide, disabled, children }: {
+function ClassField({ name, label, values, errors, onChange, placeholder, help, disabled, children }: {
   name: Exclude<keyof ClassFormValues, "studentIds" | "subjectId">;
   label: string;
   values: ClassFormValues;
@@ -64,7 +66,6 @@ function ClassField({ name, label, values, errors, onChange, placeholder, help, 
   onChange: (event: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => void;
   placeholder?: string;
   help?: ReactNode;
-  wide?: boolean;
   disabled?: boolean;
   children?: ReactNode;
 }) {
@@ -76,17 +77,20 @@ function ClassField({ name, label, values, errors, onChange, placeholder, help, 
     "aria-describedby": [help && id + "-help", error && id + "-error"].filter(Boolean).join(" ") || undefined,
   };
   return (
-    <div className={wide ? "space-y-2 md:col-span-2" : "space-y-2"}>
-      <label htmlFor={id} className="block text-sm font-medium">
+    <div className="min-w-0 space-y-1.5">
+      <label htmlFor={id} className="block text-sm font-medium text-slate-700">
         {label} <span className="text-destructive">*</span>
       </label>
       {name === "sectionName" ? (
-        <Input {...control} type="text" placeholder={placeholder} maxLength={150} autoComplete="off" />
+        <Input {...control} className="h-10 rounded-lg" type="text" placeholder={placeholder} maxLength={150} autoComplete="off" />
       ) : (
-        <select {...control} className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 aria-invalid:border-destructive">
-          {placeholder && <option value="">{placeholder}</option>}
-          {children}
-        </select>
+        <div className="relative">
+          <select {...control} className="h-10 w-full cursor-pointer appearance-none truncate rounded-lg border border-input bg-background pr-9 pl-3 text-sm shadow-xs outline-none invalid:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:bg-muted/60 disabled:text-muted-foreground aria-invalid:border-destructive">
+            {placeholder && <option value="">{placeholder}</option>}
+            {children}
+          </select>
+          <ChevronDown aria-hidden="true" className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground" />
+        </div>
       )}
       {help && <p id={id + "-help"} className="text-xs leading-5 text-muted-foreground">{help}</p>}
       {error && <p id={id + "-error"} role="alert" className="text-sm text-destructive">{error}</p>}
@@ -236,7 +240,7 @@ function SubjectSearch({
           aria-describedby={
             error ? "class-subjectId-error" : "class-subjectId-help"
           }
-          className="pl-9 pr-9"
+          className="h-10 truncate rounded-lg px-9"
           onFocus={() => {
             setExpanded(true);
             setActiveIndex(
@@ -276,7 +280,7 @@ function SubjectSearch({
           id={listId}
           role="listbox"
           aria-label="Subjects matching your search"
-          className="absolute inset-x-0 top-full z-30 mt-1 max-h-64 overflow-y-auto overscroll-contain rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-lg"
+          className="absolute inset-x-0 top-full z-20 mt-1 max-h-64 overflow-y-auto overscroll-contain rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-lg"
         >
           {matches.map((subject, index) => (
             <button
@@ -367,7 +371,6 @@ export function ClassForm(props: ClassFormProps) {
   );
   const formRef = usePortalFormFeedback(state, { returnTo: "/portal/classes" });
   const errors = state.fieldErrors;
-  const selectedStudents = values.studentIds ?? [];
   const availablePrograms = props.programs.filter((program) =>
     program.branchIds.includes(values.branchId),
   );
@@ -414,243 +417,194 @@ export function ClassForm(props: ClassFormProps) {
 
   const fieldProps = { values, errors, onChange: changeValue };
 
+  const formId = useId();
+  const busy = pending || state.success;
+  const submitLabel = creating ? "Add class" : "Save changes";
+  const status = getClassStatusOption(values.status);
+
   return (
-    <form
-      ref={formRef}
-      action={formAction}
-      aria-busy={pending}
-      className="grid w-full max-w-7xl items-start gap-6 lg:grid-cols-2"
-    >
-      {props.mode === "edit" && (
-        <input type="hidden" name="classId" value={props.classId} />
-      )}
-      <fieldset
-        disabled={pending || state.success}
-        className="min-w-0 rounded-lg border border-border bg-card p-5 shadow-sm"
-      >
-        <legend className="px-2 text-base font-semibold">
-          Class assignment
-        </legend>
-        <p className="mb-5 text-sm text-muted-foreground">
-          Choose a branch, one of its programs, and an assigned subject. The
-          teacher adds their Google Sheets link in My Classes.
-        </p>
-        {props.mode === "edit" && props.classCode && (
-          <div className="mb-5 space-y-2">
-            <label htmlFor="class-code" className="block text-sm font-medium">
-              Class code
-            </label>
-            <Input
-              id="class-code"
-              value={props.classCode}
-              readOnly
-              className="font-mono"
-            />
-            <p className="text-xs text-muted-foreground">
-              Use this reference code to identify the class.
-            </p>
-          </div>
-        )}
-        <div className="grid gap-5 md:grid-cols-2">
-          <ClassField {...fieldProps} name="teacherId" label="Teacher" placeholder="Select a teacher" wide>
-            {props.teachers.map((teacher) => (
-              <option key={teacher.id} value={teacher.id}>
-                {teacher.name ? teacher.name + " (" + teacher.email + ")" : teacher.email}
-                {teacher.accountStatus && teacher.accountStatus !== "Active" ? " — " + teacher.accountStatus : ""}
-              </option>
-            ))}
-          </ClassField>
-          <ClassField {...fieldProps} name="branchId" label="Branch" placeholder="Select a branch" wide
-            help={!props.branches.length && "No saved branches are available. Add a branch before assigning this class."}
-          >
-            {props.branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.title}</option>)}
-          </ClassField>
-          <ClassField {...fieldProps} name="programId" label="Program" wide
-            placeholder={values.branchId ? "Select a program" : "Select a branch first"}
-            disabled={!values.branchId || !availablePrograms.length}
-            help={values.branchId && !availablePrograms.length && (
-              <>No programs are offered by this branch. Assign programs in{" "}
-                <Link className="font-medium text-primary hover:underline" href="/portal/branch-programs">
-                  Manage Branch Programs
-                </Link>.
-              </>
-            )}
-          >
-            {availablePrograms.map((program) => (
-              <option key={program.id} value={program.id}>{program.code} — {program.label}</option>
-            ))}
-          </ClassField>
-          <div className="space-y-2 md:col-span-2">
-            <label
-              htmlFor="class-subjectId"
-              className="block text-sm font-medium"
-            >
-              Subject <span className="text-destructive">*</span>
-            </label>
-            <SubjectSearch
-              key={selectedProgram?.id ?? "no-program"}
-              subjects={availableSubjects}
-              value={values.subjectId}
-              disabled={
-                pending ||
-                state.success ||
-                !selectedProgram ||
-                availableSubjects.length === 0
-              }
-              placeholder={
-                selectedProgram
-                  ? "Search subject name or code..."
-                  : "Select a program first"
-              }
-              error={errors?.subjectId}
-              onChange={(subjectId) =>
-                setValues((current) => ({ ...current, subjectId }))
-              }
-            />
-            <p
-              id="class-subjectId-help"
-              className="text-xs text-muted-foreground"
-            >
-              Search by subject name or code, then choose a saved subject.
-            </p>
-            {selectedProgram && availableSubjects.length === 0 && (
-              <p className="text-sm text-muted-foreground">
-                This program has no assigned subjects. Add subjects in{" "}
-                <Link
-                  className="font-medium text-primary hover:underline"
-                  href="/portal/subjects"
-                >
-                  Manage Subjects
-                </Link>{" "}
-                and assign them in{" "}
-                <Link
-                  className="font-medium text-primary hover:underline"
-                  href={`/portal/programs/${selectedProgram.id}/subjects`}
-                >
-                  Manage Programs
-                </Link>
-                .
-              </p>
-            )}
-            {props.mode === "edit" && !props.values.programId && (
-              <p className="text-sm text-muted-foreground">
-                Choose a program and subject to update this existing class.
-              </p>
-            )}
-            {errors?.subjectId && (
-              <p
-                id="class-subjectId-error"
-                className="text-sm text-destructive"
-              >
-                {errors.subjectId}
-              </p>
-            )}
-          </div>
-          <ClassField {...fieldProps} name="schoolYear" label="School year" placeholder="Select school year"
-            help="Select the school year for this class."
-          >
-            {generateSchoolYears({ selectedValue: values.schoolYear }).map((year) => (
-              <option key={year} value={year}>{year}</option>
-            ))}
-          </ClassField>
-          <ClassField {...fieldProps} name="term" label="Term" placeholder="Select term">
-            {availableTerms.map((term) => <option key={term.id} value={term.id}>{term.name}</option>)}
-          </ClassField>
-          <ClassField {...fieldProps} name="sectionName" label="Section name" placeholder="BSIT 1-A" />
-          <ClassField {...fieldProps} name="yearLevel" label="Year level" disabled={!selectedProgram}
-            placeholder={selectedProgram ? "Select year level" : "Select a program first"}
-          >
-            {availableLevels.map((level) => <option key={level.value} value={level.value}>{level.label}</option>)}
-          </ClassField>
-          <ClassField {...fieldProps} name="status" label="Class status · Lock after saving in Manage Classes" wide>
-            {classStatusOptions.filter(s => s.value !== "locked").map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}
-          </ClassField>
-        </div>
-      </fieldset>
-      <fieldset
-        disabled={pending || state.success}
-        className="min-w-0 space-y-4 rounded-lg border border-border bg-card p-5 shadow-sm"
-      >
-        <legend className="px-2 text-base font-semibold">Class students</legend>
-        <div className="flex flex-col items-start gap-3 sm:flex-row sm:justify-between">
-          <p className="min-w-0 flex-1 text-sm text-muted-foreground">
-            Manage the students in this class. Search to add a saved student or
-            upload an Excel reference.
-          </p>
-          <ClassRosterImportDialog
-            students={props.students}
-            selectedIds={selectedStudents}
-            disabled={pending || state.success}
-            onApply={(studentIds) =>
-              setValues((current) => ({
-                ...current,
-                studentIds: [
-                  ...new Set([...(current.studentIds ?? []), ...studentIds]),
-                ],
-              }))
-            }
-          />
-        </div>
-        <input type="hidden" name="studentIds" value="" />
-        {selectedStudents.map((studentId) => (
-          <input
-            key={studentId}
-            type="hidden"
-            name="studentIds"
-            value={studentId}
-          />
-        ))}
-        <ClassStudentPicker
-          students={props.students}
-          selectedIds={selectedStudents}
-          disabled={pending || state.success}
-          onChange={(studentIds) =>
-            setValues((current) => ({
-              ...current,
-              studentIds: [...new Set(studentIds)],
-            }))
-          }
-        />
-        {errors?.studentIds && (
-          <p
-            id="class-studentIds-error"
-            role="alert"
-            className="text-sm text-destructive"
-          >
-            {errors.studentIds}
-          </p>
-        )}
-      </fieldset>
-      <div className="flex flex-wrap items-center justify-end gap-3 lg:col-span-2">
-        <Button asChild variant="outline">
-          <Link href="/portal/classes">Cancel</Link>
-        </Button>
-        {props.teachers.length > 0 && (
+    <PortalFormPage
+      label="Classes"
+      title={creating ? "Add class" : "Edit class"}
+      description={creating ? "Assign a teacher, choose a subject and add students." : `${props.classCode} · ${props.subjectName} · ${props.values.sectionName}`}
+      backHref="/portal/classes"
+      backLabel="Back to classes"
+      className="min-w-0 bg-slate-50/70 p-3 md:p-6"
+      inlineActions
+      headerActions={
+        <>
+          <Button asChild variant="outline" className="hidden rounded-lg sm:inline-flex">
+            <Link href="/portal/classes">Cancel</Link>
+          </Button>
           <Button
             type="submit"
-            disabled={
-              pending ||
-              !selectedProgram ||
-              !values.subjectId ||
-              props.branches.length === 0 ||
-              state.success
-            }
+            form={formId}
+            disabled={busy || !selectedProgram || !values.subjectId || !availableTerms.length}
+            title={submitLabel}
+            className="rounded-lg bg-violet-700 text-white shadow-sm hover:bg-violet-800 max-sm:px-3 max-[380px]:size-9 max-[380px]:p-0"
           >
-            {creating ? (
-              <Plus aria-hidden="true" />
-            ) : (
-              <Save aria-hidden="true" />
-            )}
-            {pending
-              ? creating
-                ? "Adding class..."
-                : "Saving..."
-              : creating
-                ? "Add class"
-                : "Save changes"}
+            {pending ? <LoaderCircle aria-hidden="true" className="animate-spin" />
+              : creating ? <Plus aria-hidden="true" /> : <Save aria-hidden="true" />}
+            <span className="max-sm:sr-only">{pending ? "Saving…" : submitLabel}</span>
+            <span aria-hidden="true" className="hidden min-[380px]:max-sm:inline">{creating ? "Add" : "Save"}</span>
           </Button>
-        )}
-      </div>
-    </form>
+        </>
+      }
+    >
+      <form ref={formRef} id={formId} action={formAction} aria-busy={pending}
+        className="@container mx-auto w-full max-w-7xl">
+        {props.mode === "edit" && <input type="hidden" name="classId" value={props.classId} />}
+        <div className="grid min-w-0 gap-4 @[48rem]:grid-cols-2 @[64rem]:gap-5">
+          <fieldset disabled={busy} aria-labelledby="class-details"
+            className="min-w-0 rounded-2xl border border-slate-200 bg-card shadow-sm">
+            <div className="flex min-h-16 flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3 @sm:px-5">
+              <h2 id="class-details" className="flex items-center gap-2.5 font-semibold tracking-tight">
+                <span className="grid size-9 place-items-center rounded-xl bg-violet-50 text-violet-700 max-[380px]:hidden">
+                  <BookOpen aria-hidden="true" className="size-[18px]" />
+                </span>
+                Class details
+              </h2>
+              <div className="relative">
+                <select id="class-status" name="status" value={values.status} onChange={changeValue}
+                  aria-label="Class status" aria-invalid={Boolean(errors?.status)}
+                  title="Class status. Lock this class from Manage Classes after saving."
+                  className={`h-8 cursor-pointer appearance-none rounded-full border pr-7 pl-3 text-xs font-medium outline-none [field-sizing:content] focus-visible:ring-2 focus-visible:ring-ring ${status?.badgeClassName}`}>
+                  {classStatusOptions.filter((option) => option.value !== "locked").map((option) => (
+                    <option key={option.value} value={option.value}>{option.label}</option>
+                  ))}
+                </select>
+                <ChevronDown aria-hidden="true" className="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2" />
+              </div>
+            </div>
+            <div className="space-y-5 p-4 @sm:p-5">
+              {errors?.status && <p role="alert" className="text-sm text-destructive">{errors.status}</p>}
+              <div className="grid gap-3.5">
+                <ClassField {...fieldProps} name="branchId" label="Branch" placeholder="Select a branch"
+                  help={!props.branches.length && "No saved branches are available. Add a branch before assigning this class."}
+                >
+                  {props.branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.title}</option>)}
+                </ClassField>
+                <ClassField {...fieldProps} name="programId" label="Program"
+                  placeholder={values.branchId ? "Select a program" : "Select a branch first"}
+                  disabled={!values.branchId || !availablePrograms.length}
+                  help={values.branchId && !availablePrograms.length && (
+                    <>No programs are offered by this branch. Assign programs in{" "}
+                      <Link className="font-medium text-primary hover:underline" href="/portal/branch-programs">
+                        Manage Branch Programs
+                      </Link>.
+                    </>
+                  )}
+                >
+                  {availablePrograms.map((program) => (
+                    <option key={program.id} value={program.id}>{program.code} — {program.label}</option>
+                  ))}
+                </ClassField>
+                <div className="min-w-0 space-y-1.5">
+                  <label
+                    htmlFor="class-subjectId"
+                    className="block text-sm font-medium text-slate-700"
+                  >
+                    Subject <span className="text-destructive">*</span>
+                  </label>
+                  <SubjectSearch
+                    key={selectedProgram?.id ?? "no-program"}
+                    subjects={availableSubjects}
+                    value={values.subjectId}
+                    disabled={busy || !selectedProgram || !availableSubjects.length}
+                    placeholder={
+                      selectedProgram
+                        ? "Search subject name or code..."
+                        : "Select a program first"
+                    }
+                    error={errors?.subjectId}
+                    onChange={(subjectId) =>
+                      setValues((current) => ({ ...current, subjectId }))
+                    }
+                  />
+                  <p
+                    id="class-subjectId-help"
+                    className="sr-only"
+                  >
+                    Search by subject name or code, then choose a saved subject.
+                  </p>
+                  {selectedProgram && availableSubjects.length === 0 && (
+                    <p className="text-xs leading-5 text-muted-foreground">
+                      This program has no assigned subjects. Add subjects in{" "}
+                      <Link
+                        className="font-medium text-primary hover:underline"
+                        href="/portal/subjects"
+                      >
+                        Manage Subjects
+                      </Link>{" "}
+                      and assign them in{" "}
+                      <Link
+                        className="font-medium text-primary hover:underline"
+                        href={`/portal/programs/${selectedProgram.id}/subjects`}
+                      >
+                        Manage Programs
+                      </Link>
+                      .
+                    </p>
+                  )}
+                  {props.mode === "edit" && !props.values.programId && (
+                    <p className="text-xs leading-5 text-muted-foreground">
+                      Choose a program and subject to update this existing class.
+                    </p>
+                  )}
+                  {errors?.subjectId && (
+                    <p
+                      id="class-subjectId-error"
+                      className="text-sm text-destructive"
+                    >
+                      {errors.subjectId}
+                    </p>
+                  )}
+                </div>
+                <ClassField {...fieldProps} name="teacherId" label="Teacher" placeholder="Select a teacher">
+                  {props.teachers.map((teacher) => (
+                    <option key={teacher.id} value={teacher.id}>
+                      {teacher.name ? teacher.name + " (" + teacher.email + ")" : teacher.email}
+                      {teacher.accountStatus && teacher.accountStatus !== "Active" ? " — " + teacher.accountStatus : ""}
+                    </option>
+                  ))}
+                </ClassField>
+              </div>
+              <div className="border-t border-slate-100 pt-4">
+                <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold">
+                  <CalendarDays aria-hidden="true" className="size-4 text-violet-600" />
+                  Term &amp; section
+                </h3>
+                <div className="grid gap-3.5 @[20rem]:grid-cols-2">
+                  <ClassField {...fieldProps} name="schoolYear" label="School year" placeholder="Select year">
+                    {generateSchoolYears({ selectedValue: values.schoolYear }).map((year) => (
+                      <option key={year} value={year}>{year}</option>
+                    ))}
+                  </ClassField>
+                  <ClassField {...fieldProps} name="term" label="Term" disabled={!availableTerms.length}
+                    placeholder={selectedProgram ? "Select term" : "Program first"}
+                    help={selectedProgram && !availableTerms.length && "No terms are set up for this program."}>
+                    {availableTerms.map((term) => <option key={term.id} value={term.id}>{term.name}</option>)}
+                  </ClassField>
+                  <ClassField {...fieldProps} name="yearLevel" label="Year level" disabled={!selectedProgram}
+                    placeholder={selectedProgram ? "Select level" : "Program first"}>
+                    {availableLevels.map((level) => <option key={level.value} value={level.value}>{level.label}</option>)}
+                  </ClassField>
+                  <ClassField {...fieldProps} name="sectionName" label="Section name" placeholder="BSIT 1-A" />
+                </div>
+              </div>
+            </div>
+          </fieldset>
+
+          <ClassStudentPicker
+            students={props.students}
+            selectedIds={values.studentIds ?? []}
+            originalIds={creating ? [] : props.values.studentIds ?? []}
+            disabled={busy}
+            error={errors?.studentIds}
+            onChange={(studentIds) => setValues((current) => ({ ...current, studentIds }))}
+          />
+        </div>
+      </form>
+    </PortalFormPage>
   );
 }

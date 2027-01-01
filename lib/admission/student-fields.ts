@@ -1,6 +1,6 @@
 import { CivilStatus, Gender, SchoolType, StudentStatus } from "@/lib/generated/prisma/enums";
-import { capitalizeInputText, normalizeEmail, nullableInputText, optionalText, sanitizeInputText, enumIncludes } from "@/lib/utils";
-import { parseDateInput, validateEmail, validatePhone } from "@/lib/validation";
+import { capitalizeInputText, capitalizePersonName, capitalizeShortLabel, normalizeEmail, normalizeSuffix, optionalText, sanitizeInputText, enumIncludes, readFormFields, readFormText } from "@/lib/utils";
+import { parseDateInput, validateEmail, validatePhone, validateSchoolYear } from "@/lib/validation";
 import type { LastSchoolIdentity } from "./last-school-identity";
 
 export const NEW_STUDENT = "New Student";
@@ -61,6 +61,11 @@ export const profileFieldBySubmissionField: ReadonlyMap<string, StudentUpdateFie
   studentUpdateFields.map((field) => [studentSubmissionFields[field], field]),
 );
 
+export function studentFieldForInput(name: string) {
+  return profileFieldBySubmissionField.get(name) ??
+    (Object.hasOwn(studentSubmissionFields, name) ? name as StudentUpdateField : undefined);
+}
+
 export function toStudentSubmission(profile: Record<StudentUpdateField, string>): StudentSubmissionProfile {
   return Object.fromEntries(studentUpdateFields.map((field) => [studentSubmissionFields[field], profile[field]])) as StudentSubmissionProfile;
 }
@@ -85,10 +90,12 @@ export function lastSchoolFieldsFromRecord(school?: LastSchoolIdentity | null) {
 const nullableFields = ["gender", "civilStatus", "citizenship", "birthplace", "phone"] as const;
 type NullableStudentUpdateField = (typeof nullableFields)[number];
 const nullableFieldSet: ReadonlySet<string> = new Set(nullableFields);
+const nameFields: ReadonlySet<StudentUpdateField> = new Set([
+  "firstName", "lastName", "middleName", "guardianFirstName", "guardianLastName", "guardianMiddleName",
+]);
 const capitalizedFields: ReadonlySet<StudentUpdateField> = new Set([
-  "firstName", "lastName", "middleName", "suffix", "citizenship", "birthplace", "religion",
+  ...nameFields, "suffix", "guardianSuffix", "citizenship", "birthplace", "religion",
   "addressSubdivision", "addressStreet", "addressBarangay", "addressCity", "addressProvince",
-  "guardianFirstName", "guardianLastName", "guardianMiddleName", "guardianSuffix",
   "guardianRelationship", "guardianOccupation", "lastSchoolName", "lastSchoolShortName",
   "lastSchoolSubdivision", "lastSchoolStreet", "lastSchoolBarangay", "lastSchoolCity",
   "lastSchoolProvince", "lastSchoolYearLevel",
@@ -104,7 +111,9 @@ export function isCapitalizedStudentField(field: string): field is StudentUpdate
 /** Human-readable fields use capitalized words; enum, contact, date and identifier values retain their format. */
 export function normalizeStudentField(field: StudentUpdateField, value: unknown) {
   if (field === "email") return normalizeEmail(typeof value === "string" ? value : "");
-  if (field === "suffix" || field === "guardianSuffix") return capitalizeInputText(nullableInputText(value) ?? "");
+  if (nameFields.has(field)) return capitalizePersonName(value);
+  if (field === "suffix" || field === "guardianSuffix") return normalizeSuffix(value) ?? "";
+  if (field === "lastSchoolShortName") return capitalizeShortLabel(value);
   return capitalizedFields.has(field) ? capitalizeInputText(value) : sanitizeInputText(value);
 }
 
@@ -140,7 +149,7 @@ export function guardianDataFromProfile(input: UpdateStudentRecordInput) {
     firstName: input.guardianFirstName,
     lastName: input.guardianLastName,
     middleName: optionalText(input.guardianMiddleName),
-    suffix: nullableInputText(input.guardianSuffix),
+    suffix: optionalText(input.guardianSuffix),
     contactNumber: input.guardianContactNumber,
     occupation: optionalText(input.guardianOccupation),
   };
@@ -162,7 +171,7 @@ export function studentDataFromProfile(input: UpdateStudentRecordInput, birthDat
     firstName: input.firstName,
     lastName: input.lastName,
     middleName: optionalText(input.middleName),
-    suffix: nullableInputText(input.suffix),
+    suffix: optionalText(input.suffix),
     birthDate,
     gender: (input.gender || null) as Gender | null,
     civilStatus: (input.civilStatus || null) as CivilStatus | null,
@@ -181,6 +190,56 @@ const requiredUpdateFields: StudentUpdateField[] = [
   "lastSchoolName", "lastSchoolType", "lastSchoolBarangay", "lastSchoolCity", "lastSchoolProvince",
   "lastSchoolYear", "lastSchoolYearLevel",
 ];
+
+export const activeStudentProfileFields: StudentUpdateField[] = [...requiredUpdateFields, "gender", "birthplace", "phone"];
+
+export function readStudentEditFields(form: FormData) {
+  return {
+    ...readFormFields(form, ["branchId", "programId", "academicLevel", "applicantType"]),
+    studentNumber: sanitizeInputText(readFormText(form, "studentNumber")),
+    profile: normalizeStudentUpdateInput(readFormFields(form, studentUpdateFields)),
+  };
+}
+
+/** Admissions can keep the existing identity. Historical records need only identifying and enrollment details. */
+export function studentEditRequirements(mode: "admission" | "historical" | "active", saved?: { email: string; birthDate: string }) {
+  if (mode === "admission") {
+    const required = new Set<string>();
+    if (saved && !saved.email) required.add("email");
+    if (saved && !saved.birthDate) required.add("birthDate");
+    return required;
+  }
+  const enrollment = ["studentNumber", "branchId", "programId", "academicLevel"];
+  return new Set(mode === "historical"
+    ? [...enrollment, "firstName", "lastName"]
+    : [...enrollment, "applicantType", ...activeStudentProfileFields]);
+}
+
+export type StudentEditErrors = Partial<Record<StudentUpdateField | "studentNumber" | "branchId" | "programId" |
+  "academicLevel" | "applicantType" | "studentStatus" | "lastSchoolRecordId" | "image", string>>;
+
+export function validateStudentEdit({ profile, ...enrollment }: ReturnType<typeof readStudentEditFields>, required: ReadonlySet<string>) {
+  const values = { ...profile, ...enrollment };
+  const errors: StudentEditErrors = {};
+  for (const key of Object.keys(values) as (keyof typeof values)[]) {
+    if (required.has(key) && !values[key]) errors[key] = "This field is required.";
+  }
+  if (values.email && !validateEmail(values.email)) errors.email = "Enter a valid email address, such as name@example.com.";
+  for (const key of ["phone", "guardianContactNumber"] as const) {
+    if (values[key] && !validatePhone(values[key])) errors[key] = "Enter 7–15 digits, such as 09171234567.";
+  }
+  if (values.birthDate && !parseDateInput(values.birthDate)) errors.birthDate = "Enter a valid birth date.";
+  if (values.lastSchoolGraduationDate && !parseDateInput(values.lastSchoolGraduationDate)) {
+    errors.lastSchoolGraduationDate = "Enter a valid graduation date.";
+  }
+  if (values.lastSchoolYear && !validateSchoolYear(values.lastSchoolYear)) {
+    errors.lastSchoolYear = "Choose a valid school year, such as 2025-2026.";
+  }
+  if (values.gender && !enumIncludes(Gender, values.gender)) errors.gender = "Select a valid gender.";
+  if (values.civilStatus && !enumIncludes(CivilStatus, values.civilStatus)) errors.civilStatus = "Select a valid civil status.";
+  if (values.lastSchoolType && !enumIncludes(SchoolType, values.lastSchoolType)) errors.lastSchoolType = "Select a valid school type.";
+  return errors;
+}
 
 export function firstInvalidStudentUpdateField(input: UpdateStudentRecordInput) {
   const missingField = requiredUpdateFields.find((field) => !input[field]);

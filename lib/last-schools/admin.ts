@@ -10,7 +10,7 @@ import { lastSchoolSelect } from "@/lib/admission/records";
 import { findMatchingLastSchool, resolveLastSchool, runLastSchoolTransaction } from "@/lib/admission/last-school-store";
 import { hasCompleteLastSchoolIdentity } from "@/lib/admission/last-school-identity";
 import { addressDataFromProfile, lastSchoolDataFromProfile, normalizeStudentUpdateInput, studentUpdateFields, type UpdateStudentRecordInput } from "@/lib/admission/student-fields";
-import { capitalizeInputText, enumIncludes, formatAddress, formatStudentName, parsePositiveSafeInteger, parseRecordId, readFormText, sanitizeInputText } from "@/lib/utils";
+import { enumIncludes, formatAddress, formatStudentName, parsePositiveSafeInteger, parseRecordId, readFormText, sanitizeInputText } from "@/lib/utils";
 import type { LastSchoolField, LastSchoolFormRecord, LastSchoolFormState, LastSchoolStudentsPage, LastSchoolTableRow } from "./types";
 
 const schoolSelect = {
@@ -101,7 +101,7 @@ export async function getManagedLastSchoolStudents(schoolId: string, search: {
 
 function parseSchoolForm(formData: FormData) {
   const values = Object.fromEntries(Object.keys(fieldLimits).map((field) => [
-    field, field === "postalCode" ? sanitizeInputText(readFormText(formData, field)) : capitalizeInputText(readFormText(formData, field)),
+    field, sanitizeInputText(readFormText(formData, field)),
   ])) as Record<keyof typeof fieldLimits, string>;
   const schoolType = readFormText(formData, "schoolType");
   const schoolIdentifier = sanitizeInputText(readFormText(formData, "schoolIdentifier"));

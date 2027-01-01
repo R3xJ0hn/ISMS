@@ -346,6 +346,12 @@ Completing the secure update moves a draft admission to review. Administrators r
 
 Students with an admission **Under review** are asked to review their information each time they sign in. They can save corrections or choose **Continue to classes**. Saving changes the admission to **Updated**, creates a dashboard notification, and allows the student to return to classes. The admission still needs administrator approval. Continuing without saving keeps its current review status. Existing emailed student-update links also notify administrators after a successful save; approved students remain approved.
 
+### Check who has an e-portal account
+
+In **Students → Manage Students**, open **All e-portal statuses** and choose **With account**. This includes verified and unverified student accounts. Use **No account** to find students without a matching login. The **Contact & portal** column shows each result below the email address.
+
+If you see **Check duplicate email**, review the matching records before helping the student sign in. Account ownership and enrollment status are separate. A former student can still have an account even though portal access requires an active student record and a verified email.
+
 ### Record a former student
 
 1. Search **Manage Students** by student number. Edit an existing record to keep its class history.
@@ -356,6 +362,8 @@ Students with an admission **Under review** are asked to review their informatio
 In **Bulk Admit**, choose **Historical student** and set a default status. Each row requires only `Student Number`, `First Name`, and `Last Name`. Format student numbers as text to retain leading zeros. An optional `Student Status` column overrides the default for individual rows. You can include `Middle Name`, `Suffix`, `Email Address`, `Birth Date`, and `Gender` when known.
 
 Changing an active student to a historical status ends their portal sessions and preserves their class records. If a student returns, confirm their identity with the registrar, open **Manage Students → Edit**, select **Active**, and complete the required profile fields. Use the existing student account setup process if the student has no login. A name alone cannot identify a returning student reliably when the saved birth date is missing.
+
+For both regular and historical records, select **Verify** to check the spreadsheet without saving. Correct any listed errors and upload the revised file. Review the student details, then select **Save students**. Changing the file or admission details requires another verification.
 
 ### Regular Bulk Admit spreadsheet
 

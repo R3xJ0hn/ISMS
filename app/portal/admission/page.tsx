@@ -3,7 +3,7 @@ import { ArrowLeft } from "lucide-react";
 import { firstQueryValue, parseRecordId, formatDateTime, sanitizeInputText } from "@/lib/utils";
 import { AddAdmittedStudentModal, BulkAdmitStudentsModal } from "@/app/portal/admission/admitted-student-form";
 import { AdmissionsTable } from "./admissions-table";
-import { PortalCount, PortalPageHeader } from "@/components/portal/page-header";
+import { PortalPageHeader } from "@/components/portal/page-header";
 import { requireAdmin } from "@/lib/auth";
 import { getAdmissionLastSchools } from "@/lib/admission/catalog";
 
@@ -55,11 +55,12 @@ export default async function AdmissionPage({ searchParams }: AdmissionPageProps
         applicationStatus: true,
         submittedAt: true,
         academicLevel: true,
-        program: { select: { label: true } },
+        branch: { select: { title: true } },
+        program: { select: { code: true, label: true } },
         student: {
           select: {
             email: true, firstName: true, lastName: true, middleName: true,
-            phone: true, studentNumber: true, suffix: true,
+            phone: true, studentNumber: true, suffix: true, userImage: true,
           },
         },
       },
@@ -73,11 +74,10 @@ export default async function AdmissionPage({ searchParams }: AdmissionPageProps
       {spreadsheetContext && <Button asChild variant="outline" className="w-fit"><Link href={`/portal/classes/${spreadsheetContext.classId}?tab=cross-match`}><ArrowLeft aria-hidden="true" />Back to {spreadsheetContext.classCode} cross-match</Link></Button>}
       <PortalPageHeader
         label="Admission"
-        title="Admitted Students"
-        description="Admission applications ready for review and enrollment processing."
+        title="Admissions"
+        description="Review applications and approve students for enrollment."
       >
         <div className="flex flex-wrap items-center gap-2">
-          <PortalCount count={admittedStudents.length} label="applications" />
           <BulkAdmitStudentsModal options={options} />
           <AddAdmittedStudentModal key={spreadsheetContext ? `${spreadsheetContext.classId}:${sheetStudentNumber}` : "add-student"}
             options={options} lastSchools={lastSchools.schools} lastSchoolsError={lastSchools.error}
@@ -85,7 +85,7 @@ export default async function AdmissionPage({ searchParams }: AdmissionPageProps
         </div>
       </PortalPageHeader>
 
-      <section className="overflow-hidden rounded-lg border border-border bg-card shadow-sm">
+      <section className="@container min-w-0 overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
         <AdmissionsTable
           applications={admittedStudents.map((application) => ({
             ...application,

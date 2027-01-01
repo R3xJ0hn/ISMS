@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState, type FocusEvent } from "react";
+import { useActionState, useState } from "react";
 
 import { FormFields, TextField, type FormFieldDefinition } from "@/app/(public)/admission/components/form-fields";
 import { LastSchoolStep, type LastSchoolFieldName, type LastSchoolFormValues } from "@/app/(public)/admission/components/last-school-step";
@@ -38,13 +38,6 @@ export default function StudentAdmissionReviewForm({ student }: { student: Stude
     setProfile((current) => ({ ...current, [field]: value }));
   }
 
-  function normalizeField(event: FocusEvent<HTMLElement>) {
-    const control = event.target as HTMLInputElement | HTMLSelectElement;
-    const field = profileFields.has(control.name) ? control.name as StudentUpdateField : profileFieldBySubmissionField.get(control.name);
-    if (!field || readonlyFields.has(field)) return;
-    changeField(field, normalizeStudentField(field, control.value));
-  }
-
   function changeSchoolField(field: LastSchoolFieldName, value: string) {
     if (field === "last_school_record_id") {
       setSelectedSchoolId(value);
@@ -63,7 +56,7 @@ export default function StudentAdmissionReviewForm({ student }: { student: Stude
   const locked = pending || state.success;
 
   return (
-    <form ref={formRef} action={action} onBlurCapture={normalizeField} className="min-w-0 space-y-6" aria-busy={pending}>
+    <form ref={formRef} action={action} className="min-w-0 space-y-6" aria-busy={pending}>
       <input type="hidden" name="applicationId" value={student.applicationId} />
       <input type="hidden" name="lastSchoolRecordId" value={selectedSchoolId} />
       {schoolFields.map((field) => <input key={field} type="hidden" name={field} value={profile[field]} />)}
